@@ -105,13 +105,15 @@ def plot_scaling(df: pd.DataFrame, figures_dir: Path) -> None:
 
     methods = [
         ("Monolithic_OR-Tools", "Monolithic OR-Tools", "#C44E52", "^", "--"),
+        ("Monolithic_PyVRP_HGS", "Monolithic PyVRP (HGS)", "#8172B3", "P", "--"),
         ("Random_Partition", "Random + OR-Tools", "#8C8C8C", "x", ":"),
         ("KMeans_Spatial", "K-Means Spatial", "#DD8452", "s", "-."),
         ("Temporal_Greedy", "Temporal-Greedy", "#55A868", "D", "-."),
-        ("Ours_LLM_Asymmetric", "Ours (LLM-Asymmetric)", "#1F4E79", "o", "-"),
+        ("Ours_LLM_Asymmetric", "Ours (ABSM + OR-Tools)", "#1F4E79", "o", "-"),
+        ("Ours_ABSM_PyVRP", "Ours (ABSM + PyVRP)", "#17BECF", "*", "-"),
     ]
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(7.2, 3.1))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(7.4, 3.2))
 
     for m_key, label, color, marker, ls in methods:
         sub = df_cairo[df_cairo["method_name"] == m_key]
@@ -121,7 +123,7 @@ def plot_scaling(df: pd.DataFrame, figures_dir: Path) -> None:
         x = [s for s in scales if s in grp.groups]
         y_time = [float(grp.get_group(s)["total_travel_time"].mean()) / 1000.0 for s in x]
         y_rt = [float(grp.get_group(s)["runtime_sec"].mean()) for s in x]
-        lw = 2.3 if m_key == "Ours_LLM_Asymmetric" else 1.5
+        lw = 2.2 if m_key in ("Ours_LLM_Asymmetric", "Ours_ABSM_PyVRP") else 1.5
 
         ax1.plot(x, y_time, label=label, color=color, marker=marker, linestyle=ls, linewidth=lw)
         ax2.plot(x, y_rt, label=label, color=color, marker=marker, linestyle=ls, linewidth=lw)
@@ -141,10 +143,11 @@ def plot_scaling(df: pd.DataFrame, figures_dir: Path) -> None:
         handles,
         labels,
         loc="lower center",
-        ncol=3,
-        bbox_to_anchor=(0.5, -0.14),
+        ncol=4,
+        bbox_to_anchor=(0.5, -0.17),
         frameon=True,
         facecolor="white",
+        fontsize=7.6,
     )
     fig.tight_layout()
     _save_fig(fig, figures_dir, "fig_runtime_scaling")

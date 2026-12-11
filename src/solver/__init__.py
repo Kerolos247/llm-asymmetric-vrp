@@ -6,6 +6,11 @@ from src.solver.ortools_subsolver import (
     solve_monolithic,
     solve_single_subproblem,
 )
+from src.solver.pyvrp_subsolver import (
+    solve_decomposed_pyvrp,
+    solve_monolithic_pyvrp,
+    solve_single_subproblem_pyvrp,
+)
 from src.solver.baseline_heuristics import (
     random_partition,
     kmeans_spatial_decompose,
@@ -19,6 +24,9 @@ __all__ = [
     "solve_decomposed",
     "solve_monolithic",
     "solve_single_subproblem",
+    "solve_decomposed_pyvrp",
+    "solve_monolithic_pyvrp",
+    "solve_single_subproblem_pyvrp",
     "random_partition",
     "kmeans_spatial_decompose",
     "temporal_greedy_decompose",

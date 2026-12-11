@@ -80,7 +80,8 @@ evolution:
     request_timeout_sec: 90
 
 benchmarks:
-  instances_per_scale: 2
+  test_instances_per_scale: 5
+  instances_per_scale: 5
   scales: [100, 200, 400, 600, 1000]
   transfer_ablation_scales: [100, 200, 400, 600]
   monolithic_time_limit_by_scale:

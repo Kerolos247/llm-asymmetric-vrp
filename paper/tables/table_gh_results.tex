@@ -9,35 +9,45 @@
 \toprule
 Scale ($N$) & Method & Travel Time (units) & Vehicles & Runtime (s) & Feas. (\%) & Gap (\%) \\
 \midrule
-100 & Monolithic OR-Tools & $\mathbf{1{,}555.4 \pm 84.1}$ & 11.0 & 2.00 & 100\% & $\mathbf{+0.00}$ \\
- & Random + OR-Tools & $2{,}761.5 \pm 58.2$ & 17.5 & 1.25 & 100\% & $+77.55$ \\
- & K-Means Spatial + OR-Tools & $1{,}596.6 \pm 118.2$ & 12.5 & 1.26 & 100\% & $+2.65$ \\
- & Temporal-Greedy + OR-Tools & $1{,}987.2 \pm 22.0$ & 14.5 & 1.25 & 100\% & $+27.76$ \\
- & \textbf{Ours (LLM-Asymmetric)} & $1{,}606.3 \pm 79.6$ & 13.0 & 0.77 & 100\% & $+3.28$ \\
+100 & Monolithic OR-Tools & $1{,}562.5 \pm 150.2$ & 11.2 & 2.01 & 100\% & $+8.53$ \\
+ & Monolithic PyVRP (HGS) & $\mathbf{1{,}439.7 \pm 122.8}$ & 11.0 & 2.01 & 100\% & $\mathbf{+0.00}$ \\
+ & Random + OR-Tools & $2{,}659.7 \pm 189.9$ & 17.4 & 1.23 & 100\% & $+84.74$ \\
+ & K-Means Spatial + OR-Tools & $1{,}578.9 \pm 161.9$ & 12.8 & 1.26 & 100\% & $+9.67$ \\
+ & Temporal-Greedy + OR-Tools & $1{,}966.6 \pm 206.3$ & 15.0 & 1.23 & 100\% & $+36.60$ \\
+ & \textbf{Ours (ABSM + OR-Tools)} & $1{,}583.0 \pm 120.3$ & 12.8 & 0.74 & 100\% & $+9.96$ \\
+ & \textbf{Ours (ABSM + PyVRP)} & $1{,}528.4 \pm 123.2$ & 12.2 & 0.61 & 100\% & $+6.16$ \\
 \midrule
-200 & Monolithic OR-Tools & $4{,}135.8 \pm 135.3$ & 21.5 & 3.00 & 100\% & $+2.19$ \\
- & Random + OR-Tools & $7{,}070.6 \pm 352.9$ & 29.5 & 1.70 & 100\% & $+74.71$ \\
- & K-Means Spatial + OR-Tools & $4{,}156.5 \pm 106.7$ & 24.5 & 1.68 & 100\% & $+2.70$ \\
- & Temporal-Greedy + OR-Tools & $5{,}046.2 \pm 11.7$ & 26.0 & 1.77 & 100\% & $+24.69$ \\
- & \textbf{Ours (LLM-Asymmetric)} & $\mathbf{4{,}047.1 \pm 70.3}$ & 24.0 & 1.71 & 100\% & $\mathbf{+0.00}$ \\
+200 & Monolithic OR-Tools & $3{,}763.7 \pm 488.8$ & 21.4 & 3.01 & 100\% & $+10.01$ \\
+ & Monolithic PyVRP (HGS) & $\mathbf{3{,}421.4 \pm 407.3}$ & 21.6 & 3.02 & 100\% & $\mathbf{+0.00}$ \\
+ & Random + OR-Tools & $6{,}552.9 \pm 993.5$ & 29.8 & 1.73 & 100\% & $+91.53$ \\
+ & K-Means Spatial + OR-Tools & $3{,}878.2 \pm 514.3$ & 24.2 & 1.76 & 100\% & $+13.35$ \\
+ & Temporal-Greedy + OR-Tools & $4{,}769.6 \pm 603.4$ & 27.0 & 1.78 & 100\% & $+39.41$ \\
+ & \textbf{Ours (ABSM + OR-Tools)} & $3{,}806.4 \pm 421.1$ & 24.0 & 1.71 & 100\% & $+11.25$ \\
+ & \textbf{Ours (ABSM + PyVRP)} & $3{,}609.2 \pm 403.6$ & 23.6 & 1.61 & 100\% & $+5.49$ \\
 \midrule
-400 & Monolithic OR-Tools & $10{,}480.9 \pm 29.9$ & 43.0 & 4.52 & 100\% & $+3.29$ \\
- & Random + OR-Tools & $17{,}588.4 \pm 649.4$ & 53.0 & 3.16 & 100\% & $+73.33$ \\
- & K-Means Spatial + OR-Tools & $\mathbf{10{,}147.3 \pm 1.7}$ & 45.5 & 3.22 & 100\% & $\mathbf{+0.00}$ \\
- & Temporal-Greedy + OR-Tools & $11{,}653.7 \pm 84.0$ & 47.0 & 3.23 & 100\% & $+14.85$ \\
- & \textbf{Ours (LLM-Asymmetric)} & $10{,}165.9 \pm 35.9$ & 46.5 & 3.18 & 100\% & $+0.18$ \\
+400 & Monolithic OR-Tools & $10{,}011.4 \pm 909.3$ & 42.4 & 4.51 & 100\% & $+16.91$ \\
+ & Monolithic PyVRP (HGS) & $\mathbf{8{,}563.0 \pm 872.7}$ & 41.8 & 4.55 & 100\% & $\mathbf{+0.00}$ \\
+ & Random + OR-Tools & $16{,}598.7 \pm 1{,}711.5$ & 53.4 & 3.15 & 100\% & $+93.84$ \\
+ & K-Means Spatial + OR-Tools & $9{,}613.9 \pm 973.4$ & 46.0 & 3.17 & 100\% & $+12.27$ \\
+ & Temporal-Greedy + OR-Tools & $10{,}991.9 \pm 1{,}207.2$ & 47.2 & 3.18 & 100\% & $+28.37$ \\
+ & \textbf{Ours (ABSM + OR-Tools)} & $9{,}661.4 \pm 1{,}016.5$ & 46.4 & 3.19 & 100\% & $+12.83$ \\
+ & \textbf{Ours (ABSM + PyVRP)} & $9{,}149.6 \pm 860.9$ & 46.4 & 3.03 & 100\% & $+6.85$ \\
 \midrule
-600 & Monolithic OR-Tools & $19{,}163.8 \pm 134.6$ & 65.0 & 6.04 & 100\% & $+10.75$ \\
- & Random + OR-Tools & $31{,}311.4 \pm 1{,}525.2$ & 78.5 & 5.15 & 100\% & $+80.96$ \\
- & K-Means Spatial + OR-Tools & $17{,}970.0 \pm 298.0$ & 70.5 & 5.13 & 100\% & $+3.85$ \\
- & Temporal-Greedy + OR-Tools & $20{,}521.8 \pm 901.6$ & 73.5 & 5.34 & 100\% & $+18.60$ \\
- & \textbf{Ours (LLM-Asymmetric)} & $\mathbf{17{,}303.3 \pm 330.5}$ & 69.5 & 5.81 & 100\% & $\mathbf{+0.00}$ \\
+600 & Monolithic OR-Tools & $18{,}487.7 \pm 1{,}508.0$ & 65.0 & 6.05 & 100\% & $+22.82$ \\
+ & Monolithic PyVRP (HGS) & $\mathbf{15{,}053.3 \pm 1{,}180.9}$ & 62.4 & 6.19 & 100\% & $\mathbf{+0.00}$ \\
+ & Random + OR-Tools & $29{,}860.0 \pm 2{,}787.6$ & 79.0 & 5.12 & 100\% & $+98.36$ \\
+ & K-Means Spatial + OR-Tools & $16{,}963.7 \pm 1{,}459.9$ & 69.0 & 5.24 & 100\% & $+12.69$ \\
+ & Temporal-Greedy + OR-Tools & $19{,}584.2 \pm 1{,}623.7$ & 72.8 & 5.32 & 100\% & $+30.10$ \\
+ & \textbf{Ours (ABSM + OR-Tools)} & $16{,}701.7 \pm 1{,}146.5$ & 69.4 & 5.87 & 100\% & $+10.95$ \\
+ & \textbf{Ours (ABSM + PyVRP)} & $15{,}715.2 \pm 1{,}113.5$ & 68.2 & 5.60 & 100\% & $+4.40$ \\
 \midrule
-1000 & Monolithic OR-Tools & $37{,}814.5 \pm 880.5$ & 106.5 & 8.06 & 100\% & $+8.61$ \\
- & Random + OR-Tools & $66{,}432.5 \pm 1{,}398.4$ & 136.0 & 9.77 & 100\% & $+90.81$ \\
- & K-Means Spatial + OR-Tools & $\mathbf{34{,}815.7 \pm 231.5}$ & 114.5 & 10.42 & 100\% & $\mathbf{+0.00}$ \\
- & Temporal-Greedy + OR-Tools & $40{,}251.2 \pm 1{,}040.6$ & 118.0 & 10.33 & 100\% & $+15.61$ \\
- & \textbf{Ours (LLM-Asymmetric)} & $34{,}966.3 \pm 206.2$ & 116.5 & 11.99 & 100\% & $+0.43$ \\
+1000 & Monolithic OR-Tools & $36{,}778.0 \pm 2{,}968.9$ & 106.4 & 8.07 & 100\% & $+20.37$ \\
+ & Monolithic PyVRP (HGS) & $\mathbf{30{,}554.4 \pm 2{,}052.6}$ & 103.8 & 8.26 & 100\% & $\mathbf{+0.00}$ \\
+ & Random + OR-Tools & $64{,}360.2 \pm 4{,}652.0$ & 134.2 & 9.46 & 100\% & $+110.64$ \\
+ & K-Means Spatial + OR-Tools & $33{,}533.1 \pm 2{,}194.4$ & 113.4 & 10.34 & 100\% & $+9.75$ \\
+ & Temporal-Greedy + OR-Tools & $38{,}970.4 \pm 2{,}750.4$ & 118.4 & 9.92 & 100\% & $+27.54$ \\
+ & \textbf{Ours (ABSM + OR-Tools)} & $33{,}701.4 \pm 2{,}084.3$ & 116.2 & 11.62 & 100\% & $+10.30$ \\
+ & \textbf{Ours (ABSM + PyVRP)} & $32{,}175.9 \pm 1{,}976.6$ & 115.0 & 11.21 & 100\% & $+5.31$ \\
 \bottomrule
 \end{tabular}%
 }

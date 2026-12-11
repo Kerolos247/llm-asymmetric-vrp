@@ -1,19 +1,23 @@
 \begin{table}[t!]
 \centering
-\caption{Paired Wilcoxon signed-rank tests comparing \textbf{Ours (LLM-Asymmetric)} against all baselines across Greater Cairo--OSRM instances ($n=10$ paired evaluations across $N \in [100, 1000]$).}
+\caption{Paired Wilcoxon signed-rank tests across all $n=25$ held-out live Greater Cairo--OSRM instances ($5$ instances per scale across $N \in \{100, 200, 400, 600, 1000\}$). Positive $\Delta$ denotes travel-time reduction by the first method.}
 \label{tab:wilcoxon_stats}
 \scriptsize
 \setlength{\tabcolsep}{3.5pt}
 \resizebox{\linewidth}{!}{%
 \begin{tabular}{lrrrr}
 \toprule
-Comparator & Mean $\Delta$ (\%) & Std (\%) & W / T / L & $p$-value \\
+Comparison & Mean $\Delta$ (\%) & Std (\%) & W / T / L & $p$-value \\
 \midrule
-Monolithic OR-Tools & +8.10\% & 5.23\% & 9 / 0 / 1 & $0.0039$ \\
-Random + OR-Tools & +37.19\% & 3.74\% & 10 / 0 / 0 & $0.0020$ \\
-K-Means Spatial + OR-Tools & +9.31\% & 2.54\% & 10 / 0 / 0 & $0.0020$ \\
-Temporal-Greedy + OR-Tools & +7.97\% & 2.62\% & 10 / 0 / 0 & $0.0020$ \\
-LLM-Evolved (Euclidean) & +10.11\% & 3.51\% & 10 / 0 / 0 & $0.0020$ \\
+ABSM+OR vs. Mono. OR-Tools & $+6.87\%$ & $6.21\%$ & 21 / 0 / 4 & $<0.001$ \\
+ABSM+OR vs. Random + OR & $+37.72\%$ & $3.92\%$ & 25 / 0 / 0 & $<0.001$ \\
+ABSM+OR vs. K-Means + OR & $+8.12\%$ & $2.98\%$ & 25 / 0 / 0 & $<0.001$ \\
+ABSM+OR vs. Temp.-Greedy & $+8.41\%$ & $3.06\%$ & 25 / 0 / 0 & $<0.001$ \\
+ABSM+OR vs. LLM (Euclidean) & $+9.83\%$ & $4.37\%$ & 24 / 0 / 1 & $<0.001$ \\
+ABSM+OR vs. Mono. PyVRP & $-7.61\%$ & $2.05\%$ & 0 / 0 / 25 & $<0.001$ \\
+\midrule
+ABSM+PyVRP vs. Mono. PyVRP & $-3.98\%$ & $2.13\%$ & 0 / 0 / 25 & $<0.001$ \\
+ABSM+PyVRP vs. Mono. OR-Tools & $+9.98\%$ & $6.50\%$ & 23 / 0 / 2 & $<0.001$ \\
 \bottomrule
 \end{tabular}%
 }

@@ -33,19 +33,23 @@ logger = logging.getLogger(__name__)
 
 METHOD_DISPLAY: dict[str, str] = {
     "Monolithic_OR-Tools": "Monolithic OR-Tools",
+    "Monolithic_PyVRP_HGS": "Monolithic PyVRP (HGS)",
     "Random_Partition": "Random + OR-Tools",
     "KMeans_Spatial": "K-Means Spatial + OR-Tools",
     "Temporal_Greedy": "Temporal-Greedy + OR-Tools",
     "LLM_Euclidean_Transfer": "LLM-Evolved (Euclidean)",
-    "Ours_LLM_Asymmetric": "\\textbf{Ours (LLM-Asymmetric)}",
+    "Ours_LLM_Asymmetric": "\\textbf{Ours (ABSM + OR-Tools)}",
+    "Ours_ABSM_PyVRP": "\\textbf{Ours (ABSM + PyVRP)}",
 }
 
 PRIMARY_METHODS: list[str] = [
     "Monolithic_OR-Tools",
+    "Monolithic_PyVRP_HGS",
     "Random_Partition",
     "KMeans_Spatial",
     "Temporal_Greedy",
     "Ours_LLM_Asymmetric",
+    "Ours_ABSM_PyVRP",
 ]
 
 
@@ -203,42 +207,50 @@ def _build_transfer_ablation_table(df: pd.DataFrame) -> str:
 
 
 def _build_wilcoxon_table(df: pd.DataFrame) -> tuple[str, dict[str, Any]]:
-    """Compute paired Wilcoxon signed-rank tests (Ours vs each comparator) on Cairo-OSRM & All."""
-    comparators = [
-        "Monolithic_OR-Tools",
-        "Random_Partition",
-        "KMeans_Spatial",
-        "Temporal_Greedy",
-        "LLM_Euclidean_Transfer",
+    """Compute paired Wilcoxon signed-rank tests on Greater Cairo-OSRM instances."""
+    df_cairo = df[df["domain"] == "cairo_osrm"]
+    ours_ortools = df_cairo[df_cairo["method_name"] == "Ours_LLM_Asymmetric"].set_index("instance_id")
+    ours_pyvrp = df_cairo[df_cairo["method_name"] == "Ours_ABSM_PyVRP"].set_index("instance_id")
+    n_instances = len(ours_ortools)
+
+    # Primary comparisons for Ours (ABSM + OR-Tools) against OR-Tools baselines, Euclidean transfer, and Monolithic PyVRP
+    # Plus solver-agnostic check: Ours (ABSM + PyVRP) vs. Monolithic PyVRP (HGS)
+    pair_specs: list[tuple[str, pd.DataFrame, str, str]] = [
+        ("Ours_OR_vs_Mono_OR", ours_ortools, "Monolithic_OR-Tools", "ABSM+OR vs. Mono. OR-Tools"),
+        ("Ours_OR_vs_Random", ours_ortools, "Random_Partition", "ABSM+OR vs. Random + OR"),
+        ("Ours_OR_vs_KMeans", ours_ortools, "KMeans_Spatial", "ABSM+OR vs. K-Means + OR"),
+        ("Ours_OR_vs_TempGreedy", ours_ortools, "Temporal_Greedy", "ABSM+OR vs. Temp.-Greedy"),
+        ("Ours_OR_vs_EucTransfer", ours_ortools, "LLM_Euclidean_Transfer", "ABSM+OR vs. LLM (Euclidean)"),
+        ("Ours_OR_vs_Mono_PyVRP", ours_ortools, "Monolithic_PyVRP_HGS", "ABSM+OR vs. Mono. PyVRP"),
+        ("Ours_PyVRP_vs_Mono_PyVRP", ours_pyvrp, "Monolithic_PyVRP_HGS", "ABSM+PyVRP vs. Mono. PyVRP"),
+        ("Ours_PyVRP_vs_Mono_OR", ours_pyvrp, "Monolithic_OR-Tools", "ABSM+PyVRP vs. Mono. OR-Tools"),
     ]
     stats_summary: dict[str, Any] = {}
 
     lines: list[str] = [
         "\\begin{table}[t!]",
         "\\centering",
-        "\\caption{Paired Wilcoxon signed-rank tests comparing \\textbf{Ours (LLM-Asymmetric)} against all baselines across Greater Cairo--OSRM instances ($n=10$ paired evaluations across $N \\in [100, 1000]$).}",
+        f"\\caption{{Paired Wilcoxon signed-rank tests across all $n={n_instances}$ held-out live Greater Cairo--OSRM instances ($5$ instances per scale across $N \\in \\{{100, 200, 400, 600, 1000\\}}$). Positive $\\Delta$ denotes travel-time reduction by the first method.}}",
         "\\label{tab:wilcoxon_stats}",
         "\\scriptsize",
         "\\setlength{\\tabcolsep}{3.5pt}",
         "\\resizebox{\\linewidth}{!}{%",
         "\\begin{tabular}{lrrrr}",
         "\\toprule",
-        "Comparator & Mean $\\Delta$ (\\%) & Std (\\%) & W / T / L & $p$-value \\\\",
+        "Comparison & Mean $\\Delta$ (\\%) & Std (\\%) & W / T / L & $p$-value \\\\",
         "\\midrule",
     ]
 
-    df_cairo = df[df["domain"] == "cairo_osrm"]
-    ours_rows = df_cairo[df_cairo["method_name"] == "Ours_LLM_Asymmetric"].set_index("instance_id")
-
-    for comp in comparators:
-        comp_rows = df_cairo[df_cairo["method_name"] == comp].set_index("instance_id")
-        common_ids = sorted(set(ours_rows.index).intersection(set(comp_rows.index)))
+    for stat_key, ref_rows, comp_name, display_label in pair_specs:
+        if ref_rows.empty:
+            continue
+        comp_rows = df_cairo[df_cairo["method_name"] == comp_name].set_index("instance_id")
+        common_ids = sorted(set(ref_rows.index).intersection(set(comp_rows.index)))
         if not common_ids:
             continue
 
-        ours_vals = np.array([float(ours_rows.loc[i, "total_travel_time"]) for i in common_ids])
+        ours_vals = np.array([float(ref_rows.loc[i, "total_travel_time"]) for i in common_ids])
         comp_vals = np.array([float(comp_rows.loc[i, "total_travel_time"]) for i in common_ids])
-        # Relative improvement (%) of Ours over comparator (positive = Ours reduces travel time)
         rel_imp = ((comp_vals - ours_vals) / np.maximum(comp_vals, 1e-6)) * 100.0
         diffs = comp_vals - ours_vals
 
@@ -254,7 +266,7 @@ def _build_wilcoxon_table(df: pd.DataFrame) -> tuple[str, dict[str, Any]]:
             stat_val = float(res.statistic)
             p_val = float(res.pvalue)
 
-        stats_summary[comp] = {
+        stats_summary[stat_key] = {
             "n_pairs": len(common_ids),
             "mean_rel_improvement_pct": round(float(np.mean(rel_imp)), 3),
             "std_rel_improvement_pct": round(float(np.std(rel_imp, ddof=0)), 3),
@@ -265,9 +277,10 @@ def _build_wilcoxon_table(df: pd.DataFrame) -> tuple[str, dict[str, Any]]:
             "p_value": round(p_val, 6),
         }
 
-        disp = METHOD_DISPLAY.get(comp, comp.replace("_", "\\_"))
+        if stat_key == "Ours_PyVRP_vs_Mono_PyVRP":
+            lines.append("\\midrule")
         lines.append(
-            f"{disp} & {float(np.mean(rel_imp)):+.2f}\\% & {float(np.std(rel_imp, ddof=0)):.2f}\\% & "
+            f"{display_label} & ${float(np.mean(rel_imp)):+.2f}\\%$ & ${float(np.std(rel_imp, ddof=0)):.2f}\\%$ & "
             f"{wins} / {ties} / {losses} & {_fmt_pval(p_val)} \\\\"
         )
 

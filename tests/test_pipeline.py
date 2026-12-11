@@ -31,6 +31,7 @@ from src.solver.baseline_heuristics import (
 )
 from src.solver.evaluator import validate_partition
 from src.solver.ortools_subsolver import solve_decomposed, solve_monolithic
+from src.solver.pyvrp_subsolver import solve_decomposed_pyvrp, solve_monolithic_pyvrp
 
 
 def test_standard_solomon_roundtrip_and_symmetry(tmp_path: Path) -> None:
@@ -256,3 +257,34 @@ def test_mini_evolution_smoke(tmp_path: Path) -> None:
     engine.export_best_heuristic(winner, out_path)
     assert out_path.exists()
     validate_heuristic_ast(out_path.read_text(encoding="utf-8"))
+
+
+def test_pyvrp_hgs_monolithic_and_decomposed_feasibility() -> None:
+    """Verify PyVRP (HGS) monolithic & decomposed solvers produce feasible asymmetric solutions."""
+    inst = generate_cairo_osrm_instance(num_customers=45, seed=13, use_live_osrm=False)
+    mono = solve_monolithic_pyvrp(instance=inst, time_limit_sec=1.0, seed=42)
+    assert mono.is_feasible
+    assert len(mono.dropped_nodes) == 0
+    assert mono.tw_violation_count == 0
+    assert mono.capacity_violation_count == 0
+
+    clusters = temporal_greedy_decompose(
+        inst.num_nodes,
+        inst.demands,
+        inst.vehicle_capacity,
+        inst.time_windows,
+        inst.service_times,
+        inst.travel_time_matrix,
+    )
+    decomp = solve_decomposed_pyvrp(
+        instance=inst,
+        clusters=clusters,
+        method_name="PyVRP_Decomp_Test",
+        time_limit_per_cluster=0.6,
+        max_workers=2,
+        seed=42,
+    )
+    assert decomp.is_feasible
+    assert len(decomp.dropped_nodes) == 0
+    assert decomp.tw_violation_count == 0
+    assert decomp.capacity_violation_count == 0

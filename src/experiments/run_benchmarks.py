@@ -38,6 +38,7 @@ from src.solver.baseline_heuristics import (
     temporal_greedy_decompose,
 )
 from src.solver.ortools_subsolver import solve_decomposed, solve_monolithic
+from src.solver.pyvrp_subsolver import solve_decomposed_pyvrp, solve_monolithic_pyvrp
 
 logging.basicConfig(
     level=logging.INFO,
@@ -60,12 +61,21 @@ def _evaluate_method_on_instance(
     instance: VRPInstance,
     method_name: str,
     heuristic_fn: Callable[..., list[list[int]]] | None,
+    backend: str,
     mono_limit: float,
     sub_limit: float,
     max_workers: int,
+    seed: int,
     settings: dict[str, Any],
 ) -> VRPSolution:
     if heuristic_fn is None:
+        if backend == "pyvrp":
+            return solve_monolithic_pyvrp(
+                instance=instance,
+                time_limit_sec=mono_limit,
+                seed=seed,
+                settings=settings,
+            )
         return solve_monolithic(instance=instance, time_limit_sec=mono_limit, settings=settings)
 
     t0 = time.perf_counter()
@@ -78,6 +88,17 @@ def _evaluate_method_on_instance(
         instance.travel_time_matrix.copy(),
     )
     decomp_time = time.perf_counter() - t0
+    if backend == "pyvrp":
+        return solve_decomposed_pyvrp(
+            instance=instance,
+            clusters=clusters,
+            method_name=method_name,
+            time_limit_per_cluster=sub_limit,
+            max_workers=max_workers,
+            decomposition_runtime_sec=decomp_time,
+            seed=seed,
+            settings=settings,
+        )
     return solve_decomposed(
         instance=instance,
         clusters=clusters,
@@ -123,7 +144,8 @@ def main() -> None:
 
     scales: list[int] = args.scales or list(bench_cfg.get("scales", [100, 200, 400, 600, 1000]))
     instances_per_scale: int = int(
-        args.instances_per_scale or bench_cfg.get("instances_per_scale", 2)
+        args.instances_per_scale
+        or bench_cfg.get("test_instances_per_scale", bench_cfg.get("instances_per_scale", 5))
     )
     max_workers: int = int(solver_cfg.get("max_workers", 4))
     seed: int = int(settings.get("project", {}).get("random_seed", 42))
@@ -143,15 +165,17 @@ def main() -> None:
         _load_artifact_callable(euc_artifact_path) if euc_artifact_path.exists() else None
     )
 
-    methods: list[tuple[str, Callable[..., list[list[int]]] | None]] = [
-        ("Monolithic_OR-Tools", None),
-        ("Random_Partition", random_partition),
-        ("KMeans_Spatial", kmeans_spatial_decompose),
-        ("Temporal_Greedy", temporal_greedy_decompose),
-        ("Ours_LLM_Asymmetric", cairo_heuristic_fn),
+    methods: list[tuple[str, Callable[..., list[list[int]]] | None, str]] = [
+        ("Monolithic_OR-Tools", None, "ortools"),
+        ("Monolithic_PyVRP_HGS", None, "pyvrp"),
+        ("Random_Partition", random_partition, "ortools"),
+        ("KMeans_Spatial", kmeans_spatial_decompose, "ortools"),
+        ("Temporal_Greedy", temporal_greedy_decompose, "ortools"),
+        ("Ours_LLM_Asymmetric", cairo_heuristic_fn, "ortools"),
+        ("Ours_ABSM_PyVRP", cairo_heuristic_fn, "pyvrp"),
     ]
     if euc_heuristic_fn is not None:
-        methods.append(("LLM_Euclidean_Transfer", euc_heuristic_fn))
+        methods.append(("LLM_Euclidean_Transfer", euc_heuristic_fn, "ortools"))
 
     use_live = False if args.no_live_osrm else None
     cairo_suite = load_or_generate_cairo_suite(
@@ -179,14 +203,16 @@ def main() -> None:
             sub_limit = sub_limits.get(n_cust, 1.0)
             asym_stats = inst.compute_asymmetry_stats()
 
-            for method_name, fn in methods:
+            for method_name, fn, backend in methods:
                 sol = _evaluate_method_on_instance(
                     instance=inst,
                     method_name=method_name,
                     heuristic_fn=fn,
+                    backend=backend,
                     mono_limit=mono_limit,
                     sub_limit=sub_limit,
                     max_workers=max_workers,
+                    seed=seed,
                     settings=settings,
                 )
                 rec = sol.to_summary_dict()
