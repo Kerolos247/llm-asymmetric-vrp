@@ -1,0 +1,251 @@
+{
+  "domain": "cairo_osrm",
+  "mock_evolution": true,
+  "llm_primary_model": "gemini-3.5-flash-lite",
+  "llm_fallback_model": "gemini-3.1-flash-lite",
+  "llm_model_usage": {},
+  "population_size": 4,
+  "generations": 2,
+  "total_wall_sec": 8.196,
+  "winner": {
+    "name": "g1_cro_2_asymmetric_savings_medoids_v3",
+    "generation": 1,
+    "operator": "crossover",
+    "fitness": 55097.024,
+    "mean_travel_time": 54981.11,
+    "mean_vehicles": 7.0,
+    "mean_solver_runtime": 0.7728,
+    "mean_decomp_runtime": 0.0004,
+    "feasibility_rate": 1.0,
+    "is_valid": true,
+    "error_message": "",
+    "diagnostics": {
+      "dropped_rate": 0.0,
+      "tw_violation_rate": 0.0,
+      "avg_return_leg_asymmetry": 0.1816,
+      "avg_traversed_arc_asymmetry": 0.0218,
+      "avg_waiting_time_per_route": 31195.7171,
+      "cluster_size_mean": 20.0,
+      "cluster_size_std": 2.0,
+      "nile_crossings_per_route": 1.1429
+    }
+  },
+  "history": [
+    {
+      "generation": 0,
+      "best_fitness": 57175.189,
+      "mean_fitness": 63721.677,
+      "worst_fitness": 68365.985,
+      "best_travel_time": 57055.52,
+      "mean_travel_time": 63604.495,
+      "best_vehicles": 6.0,
+      "best_solver_runtime": 0.7978,
+      "best_name": "seed_regret_grouping",
+      "valid_count": 4,
+      "population_size": 4,
+      "elapsed_sec": 5.519,
+      "individuals": [
+        {
+          "name": "seed_regret_grouping",
+          "generation": 0,
+          "operator": "seed",
+          "fitness": 57175.189,
+          "mean_travel_time": 57055.52,
+          "mean_vehicles": 6.0,
+          "mean_solver_runtime": 0.7978,
+          "mean_decomp_runtime": 0.0004,
+          "feasibility_rate": 1.0,
+          "is_valid": true,
+          "error_message": "",
+          "diagnostics": {
+            "dropped_rate": 0.0,
+            "tw_violation_rate": 0.0,
+            "avg_return_leg_asymmetry": 0.1645,
+            "avg_traversed_arc_asymmetry": 0.0249,
+            "avg_waiting_time_per_route": 32196.885,
+            "cluster_size_mean": 20.0,
+            "cluster_size_std": 6.0,
+            "nile_crossings_per_route": 1.3333
+          }
+        },
+        {
+          "name": "seed_sweep_clustering",
+          "generation": 0,
+          "operator": "seed",
+          "fitness": 63454.807,
+          "mean_travel_time": 63340.12,
+          "mean_vehicles": 7.0,
+          "mean_solver_runtime": 0.7646,
+          "mean_decomp_runtime": 0.0004,
+          "feasibility_rate": 1.0,
+          "is_valid": true,
+          "error_message": "",
+          "diagnostics": {
+            "dropped_rate": 0.0,
+            "tw_violation_rate": 0.0,
+            "avg_return_leg_asymmetry": 0.2323,
+            "avg_traversed_arc_asymmetry": -0.0221,
+            "avg_waiting_time_per_route": 31691.6257,
+            "cluster_size_mean": 20.0,
+            "cluster_size_std": 0.0,
+            "nile_crossings_per_route": 1.1429
+          }
+        },
+        {
+          "name": "seed_temporal_greedy",
+          "generation": 0,
+          "operator": "seed",
+          "fitness": 65890.727,
+          "mean_travel_time": 65775.71,
+          "mean_vehicles": 7.0,
+          "mean_solver_runtime": 0.7668,
+          "mean_decomp_runtime": 0.0006,
+          "feasibility_rate": 1.0,
+          "is_valid": true,
+          "error_message": "",
+          "diagnostics": {
+            "dropped_rate": 0.0,
+            "tw_violation_rate": 0.0,
+            "avg_return_leg_asymmetry": 0.1445,
+            "avg_traversed_arc_asymmetry": -0.019,
+            "avg_waiting_time_per_route": 26427.3257,
+            "cluster_size_mean": 20.0,
+            "cluster_size_std": 4.0,
+            "nile_crossings_per_route": 1.4286
+          }
+        },
+        {
+          "name": "seed_spatial_temporal_kmeans",
+          "generation": 0,
+          "operator": "seed",
+          "fitness": 68365.985,
+          "mean_travel_time": 68246.63,
+          "mean_vehicles": 8.0,
+          "mean_solver_runtime": 0.7957,
+          "mean_decomp_runtime": 0.0005,
+          "feasibility_rate": 1.0,
+          "is_valid": true,
+          "error_message": "",
+          "diagnostics": {
+            "dropped_rate": 0.0,
+            "tw_violation_rate": 0.0,
+            "avg_return_leg_asymmetry": 0.244,
+            "avg_traversed_arc_asymmetry": -0.0342,
+            "avg_waiting_time_per_route": 33064.515,
+            "cluster_size_mean": 13.3333,
+            "cluster_size_std": 13.9124,
+            "nile_crossings_per_route": 1.25
+          }
+        }
+      ]
+    },
+    {
+      "generation": 1,
+      "best_fitness": 55097.024,
+      "mean_fitness": 58073.976,
+      "worst_fitness": 63454.807,
+      "best_travel_time": 54981.11,
+      "mean_travel_time": 57957.21,
+      "best_vehicles": 7.0,
+      "best_solver_runtime": 0.7728,
+      "best_name": "g1_cro_2_asymmetric_savings_medoids_v3",
+      "valid_count": 4,
+      "population_size": 4,
+      "elapsed_sec": 2.677,
+      "individuals": [
+        {
+          "name": "g1_cro_2_asymmetric_savings_medoids_v3",
+          "generation": 1,
+          "operator": "crossover",
+          "fitness": 55097.024,
+          "mean_travel_time": 54981.11,
+          "mean_vehicles": 7.0,
+          "mean_solver_runtime": 0.7728,
+          "mean_decomp_runtime": 0.0004,
+          "feasibility_rate": 1.0,
+          "is_valid": true,
+          "error_message": "",
+          "diagnostics": {
+            "dropped_rate": 0.0,
+            "tw_violation_rate": 0.0,
+            "avg_return_leg_asymmetry": 0.1816,
+            "avg_traversed_arc_asymmetry": 0.0218,
+            "avg_waiting_time_per_route": 31195.7171,
+            "cluster_size_mean": 20.0,
+            "cluster_size_std": 2.0,
+            "nile_crossings_per_route": 1.1429
+          }
+        },
+        {
+          "name": "g1_cro_1_asymmetric_bidirectional_medoids_v2",
+          "generation": 1,
+          "operator": "crossover",
+          "fitness": 56568.886,
+          "mean_travel_time": 56452.09,
+          "mean_vehicles": 7.0,
+          "mean_solver_runtime": 0.7786,
+          "mean_decomp_runtime": 0.0005,
+          "feasibility_rate": 1.0,
+          "is_valid": true,
+          "error_message": "",
+          "diagnostics": {
+            "dropped_rate": 0.0,
+            "tw_violation_rate": 0.0,
+            "avg_return_leg_asymmetry": 0.2323,
+            "avg_traversed_arc_asymmetry": -0.0015,
+            "avg_waiting_time_per_route": 33487.28,
+            "cluster_size_mean": 20.0,
+            "cluster_size_std": 1.0,
+            "nile_crossings_per_route": 1.1429
+          }
+        },
+        {
+          "name": "seed_regret_grouping",
+          "generation": 0,
+          "operator": "seed",
+          "fitness": 57175.189,
+          "mean_travel_time": 57055.52,
+          "mean_vehicles": 6.0,
+          "mean_solver_runtime": 0.7978,
+          "mean_decomp_runtime": 0.0004,
+          "feasibility_rate": 1.0,
+          "is_valid": true,
+          "error_message": "",
+          "diagnostics": {
+            "dropped_rate": 0.0,
+            "tw_violation_rate": 0.0,
+            "avg_return_leg_asymmetry": 0.1645,
+            "avg_traversed_arc_asymmetry": 0.0249,
+            "avg_waiting_time_per_route": 32196.885,
+            "cluster_size_mean": 20.0,
+            "cluster_size_std": 6.0,
+            "nile_crossings_per_route": 1.3333
+          }
+        },
+        {
+          "name": "seed_sweep_clustering",
+          "generation": 0,
+          "operator": "seed",
+          "fitness": 63454.807,
+          "mean_travel_time": 63340.12,
+          "mean_vehicles": 7.0,
+          "mean_solver_runtime": 0.7646,
+          "mean_decomp_runtime": 0.0004,
+          "feasibility_rate": 1.0,
+          "is_valid": true,
+          "error_message": "",
+          "diagnostics": {
+            "dropped_rate": 0.0,
+            "tw_violation_rate": 0.0,
+            "avg_return_leg_asymmetry": 0.2323,
+            "avg_traversed_arc_asymmetry": -0.0221,
+            "avg_waiting_time_per_route": 31691.6257,
+            "cluster_size_mean": 20.0,
+            "cluster_size_std": 0.0,
+            "nile_crossings_per_route": 1.1429
+          }
+        }
+      ]
+    }
+  ]
+}

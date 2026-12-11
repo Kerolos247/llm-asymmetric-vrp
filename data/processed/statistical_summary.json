@@ -1,0 +1,52 @@
+{
+  "Monolithic_OR-Tools": {
+    "n_pairs": 10,
+    "mean_rel_improvement_pct": 8.102,
+    "std_rel_improvement_pct": 5.227,
+    "wins": 9,
+    "ties": 0,
+    "losses": 1,
+    "wilcoxon_statistic": 1.0,
+    "p_value": 0.003906
+  },
+  "Random_Partition": {
+    "n_pairs": 10,
+    "mean_rel_improvement_pct": 37.193,
+    "std_rel_improvement_pct": 3.74,
+    "wins": 10,
+    "ties": 0,
+    "losses": 0,
+    "wilcoxon_statistic": 0.0,
+    "p_value": 0.001953
+  },
+  "KMeans_Spatial": {
+    "n_pairs": 10,
+    "mean_rel_improvement_pct": 9.309,
+    "std_rel_improvement_pct": 2.543,
+    "wins": 10,
+    "ties": 0,
+    "losses": 0,
+    "wilcoxon_statistic": 0.0,
+    "p_value": 0.001953
+  },
+  "Temporal_Greedy": {
+    "n_pairs": 10,
+    "mean_rel_improvement_pct": 7.969,
+    "std_rel_improvement_pct": 2.623,
+    "wins": 10,
+    "ties": 0,
+    "losses": 0,
+    "wilcoxon_statistic": 0.0,
+    "p_value": 0.001953
+  },
+  "LLM_Euclidean_Transfer": {
+    "n_pairs": 10,
+    "mean_rel_improvement_pct": 10.115,
+    "std_rel_improvement_pct": 3.51,
+    "wins": 10,
+    "ties": 0,
+    "losses": 0,
+    "wilcoxon_statistic": 0.0,
+    "p_value": 0.001953
+  }
+}

@@ -1,0 +1,44 @@
+\begin{table*}[t!]
+\centering
+\caption{Multi-scale performance comparison on Standard Gehring--Homberger Euclidean CVRPTW benchmarks ($N \in \{100, 200, 400, 600, 1000\}$). Travel time (units), fleet size (Veh.), wall-clock runtime (s), and gap vs. best feasible method (\%). Best travel time per scale is bolded.}
+\label{tab:gh_main}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{ll@{\hspace{12pt}}rrrrr}
+\toprule
+Scale ($N$) & Method & Travel Time (units) & Vehicles & Runtime (s) & Feas. (\%) & Gap (\%) \\
+\midrule
+100 & Monolithic OR-Tools & $\mathbf{1{,}555.4 \pm 84.1}$ & 11.0 & 2.00 & 100\% & $\mathbf{+0.00}$ \\
+ & Random + OR-Tools & $2{,}761.5 \pm 58.2$ & 17.5 & 1.25 & 100\% & $+77.55$ \\
+ & K-Means Spatial + OR-Tools & $1{,}596.6 \pm 118.2$ & 12.5 & 1.26 & 100\% & $+2.65$ \\
+ & Temporal-Greedy + OR-Tools & $1{,}987.2 \pm 22.0$ & 14.5 & 1.25 & 100\% & $+27.76$ \\
+ & \textbf{Ours (LLM-Asymmetric)} & $1{,}606.3 \pm 79.6$ & 13.0 & 0.77 & 100\% & $+3.28$ \\
+\midrule
+200 & Monolithic OR-Tools & $4{,}135.8 \pm 135.3$ & 21.5 & 3.00 & 100\% & $+2.19$ \\
+ & Random + OR-Tools & $7{,}070.6 \pm 352.9$ & 29.5 & 1.70 & 100\% & $+74.71$ \\
+ & K-Means Spatial + OR-Tools & $4{,}156.5 \pm 106.7$ & 24.5 & 1.68 & 100\% & $+2.70$ \\
+ & Temporal-Greedy + OR-Tools & $5{,}046.2 \pm 11.7$ & 26.0 & 1.77 & 100\% & $+24.69$ \\
+ & \textbf{Ours (LLM-Asymmetric)} & $\mathbf{4{,}047.1 \pm 70.3}$ & 24.0 & 1.71 & 100\% & $\mathbf{+0.00}$ \\
+\midrule
+400 & Monolithic OR-Tools & $10{,}480.9 \pm 29.9$ & 43.0 & 4.52 & 100\% & $+3.29$ \\
+ & Random + OR-Tools & $17{,}588.4 \pm 649.4$ & 53.0 & 3.16 & 100\% & $+73.33$ \\
+ & K-Means Spatial + OR-Tools & $\mathbf{10{,}147.3 \pm 1.7}$ & 45.5 & 3.22 & 100\% & $\mathbf{+0.00}$ \\
+ & Temporal-Greedy + OR-Tools & $11{,}653.7 \pm 84.0$ & 47.0 & 3.23 & 100\% & $+14.85$ \\
+ & \textbf{Ours (LLM-Asymmetric)} & $10{,}165.9 \pm 35.9$ & 46.5 & 3.18 & 100\% & $+0.18$ \\
+\midrule
+600 & Monolithic OR-Tools & $19{,}163.8 \pm 134.6$ & 65.0 & 6.04 & 100\% & $+10.75$ \\
+ & Random + OR-Tools & $31{,}311.4 \pm 1{,}525.2$ & 78.5 & 5.15 & 100\% & $+80.96$ \\
+ & K-Means Spatial + OR-Tools & $17{,}970.0 \pm 298.0$ & 70.5 & 5.13 & 100\% & $+3.85$ \\
+ & Temporal-Greedy + OR-Tools & $20{,}521.8 \pm 901.6$ & 73.5 & 5.34 & 100\% & $+18.60$ \\
+ & \textbf{Ours (LLM-Asymmetric)} & $\mathbf{17{,}303.3 \pm 330.5}$ & 69.5 & 5.81 & 100\% & $\mathbf{+0.00}$ \\
+\midrule
+1000 & Monolithic OR-Tools & $37{,}814.5 \pm 880.5$ & 106.5 & 8.06 & 100\% & $+8.61$ \\
+ & Random + OR-Tools & $66{,}432.5 \pm 1{,}398.4$ & 136.0 & 9.77 & 100\% & $+90.81$ \\
+ & K-Means Spatial + OR-Tools & $\mathbf{34{,}815.7 \pm 231.5}$ & 114.5 & 10.42 & 100\% & $\mathbf{+0.00}$ \\
+ & Temporal-Greedy + OR-Tools & $40{,}251.2 \pm 1{,}040.6$ & 118.0 & 10.33 & 100\% & $+15.61$ \\
+ & \textbf{Ours (LLM-Asymmetric)} & $34{,}966.3 \pm 206.2$ & 116.5 & 11.99 & 100\% & $+0.43$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}

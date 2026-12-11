@@ -1,0 +1,41 @@
+# Secrets & Environment Files (NEVER commit)
+.env
+*.env
+.env.*
+!.env.example
+
+# Python caches & testing artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Temporary logs, archives & checkpoints
+*.log
+*.tmp
+*.bak
+*.ckpt
+paper.zip
+logs/
+checkpoints/
+
+# Large binary matrix caches (regenerable from data/cairo_osrm/*.npz or OSRM)
+data/processed/*.npy
+data/processed/val_cairo/
+data/processed/val_euclidean/
+
+# LaTeX build artifacts
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.out
+*.synctex.gz
+*.toc
+paper/*.pdf

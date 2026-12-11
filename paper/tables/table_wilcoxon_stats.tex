@@ -1,0 +1,20 @@
+\begin{table}[t!]
+\centering
+\caption{Paired Wilcoxon signed-rank tests comparing \textbf{Ours (LLM-Asymmetric)} against all baselines across Greater Cairo--OSRM instances ($n=10$ paired evaluations across $N \in [100, 1000]$).}
+\label{tab:wilcoxon_stats}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lrrrr}
+\toprule
+Comparator & Mean $\Delta$ (\%) & Std (\%) & W / T / L & $p$-value \\
+\midrule
+Monolithic OR-Tools & +8.10\% & 5.23\% & 9 / 0 / 1 & $0.0039$ \\
+Random + OR-Tools & +37.19\% & 3.74\% & 10 / 0 / 0 & $0.0020$ \\
+K-Means Spatial + OR-Tools & +9.31\% & 2.54\% & 10 / 0 / 0 & $0.0020$ \\
+Temporal-Greedy + OR-Tools & +7.97\% & 2.62\% & 10 / 0 / 0 & $0.0020$ \\
+LLM-Evolved (Euclidean) & +10.11\% & 3.51\% & 10 / 0 / 0 & $0.0020$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}

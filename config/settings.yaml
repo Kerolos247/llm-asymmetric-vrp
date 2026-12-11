@@ -1,0 +1,97 @@
+# =============================================================================
+# LLM-Driven Evolutionary Heuristic Design for Large-Scale Asymmetric TD-CVRPTW
+# Global Experiment & System Configuration
+# =============================================================================
+
+project:
+  name: "LLM-AHD Asymmetric TD-CVRPTW"
+  random_seed: 42
+  data_dir: "data"
+  benchmarks_dir: "data/benchmarks"
+  cairo_osrm_dir: "data/cairo_osrm"
+  processed_dir: "data/processed"
+  evolved_artifacts_dir: "evolved_artifacts"
+  paper_dir: "paper"
+  tables_dir: "paper/tables"
+  figures_dir: "paper/figures"
+
+data:
+  scales: [100, 200, 400, 600, 1000]
+  default_vehicle_capacity: 200
+  default_service_time_sec: 300
+  horizon_seconds: 54000  # 15-hour operational day (06:00 to 21:00)
+  osrm:
+    base_url: "http://localhost:5000"
+    timeout_seconds: 15
+    chunk_size: 45
+    use_live_osrm: true
+    fallback_to_synthetic: true
+  time_dependent_profiles:
+    # Multipliers over off-peak free-flow travel times (t=0 corresponds to 06:00)
+    # Morning rush:   07:30-10:00 -> [5400, 14400] sec
+    # School rush:    14:00-16:30 -> [28800, 37800] sec
+    # Evening rush:   18:00-21:00 -> [43200, 54000] sec
+    base_multiplier: 1.0
+    morning_rush:
+      start_sec: 5400
+      end_sec: 14400
+      multiplier: 1.48
+      bridge_extra_penalty: 1.25
+    school_rush:
+      start_sec: 28800
+      end_sec: 37800
+      multiplier: 1.35
+      bridge_extra_penalty: 1.15
+    evening_rush:
+      start_sec: 43200
+      end_sec: 54000
+      multiplier: 1.55
+      bridge_extra_penalty: 1.30
+
+solver:
+  monolithic_time_limit_sec: 8.0
+  subproblem_time_limit_sec: 1.5
+  max_workers: 4
+  first_solution_strategy: "PATH_CHEAPEST_ARC"
+  local_search_metaheuristic: "GUIDED_LOCAL_SEARCH"
+  max_vehicles_per_cluster_factor: 1.5
+  drop_node_penalty: 1000000
+  tw_violation_penalty_weight: 50000.0
+  runtime_penalty_alpha: 150.0
+  target_cluster_size_default: 45
+
+evolution:
+  population_size: 8
+  generations: 15
+  elite_count: 2
+  mutation_rate: 0.65
+  crossover_rate: 0.35
+  sandbox_timeout_sec: 8.0
+  validation_scales: [100, 200, 400]
+  validation_instances_per_scale: 1
+  llm:
+    provider: "openai_compatible"
+    base_url: "https://generativelanguage.googleapis.com/v1beta/openai/"
+    model: "gemini-3.5-flash-lite"
+    fallback_model: "gemini-3.1-flash-lite"
+    temperature: 0.7
+    max_tokens: 12288
+    reasoning_effort: "low"
+    request_timeout_sec: 90
+
+benchmarks:
+  instances_per_scale: 2
+  scales: [100, 200, 400, 600, 1000]
+  transfer_ablation_scales: [100, 200, 400, 600]
+  monolithic_time_limit_by_scale:
+    100: 2.0
+    200: 3.0
+    400: 4.5
+    600: 6.0
+    1000: 8.0
+  subproblem_time_limit_by_scale:
+    100: 0.6
+    200: 0.8
+    400: 1.0
+    600: 1.2
+    1000: 1.5
