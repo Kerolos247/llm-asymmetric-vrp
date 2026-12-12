@@ -90,8 +90,40 @@ def build_reflection_prompt(
     bottom_code: str,
     bottom_metrics: dict[str, Any],
     domain: str = "cairo_osrm",
+    no_diagnostics: bool = False,
 ) -> str:
-    """Build structured failure-reflection prompt comparing top and bottom heuristics."""
+    """Build structured failure-reflection prompt comparing top and bottom heuristics.
+
+    When ``no_diagnostics=True`` (ReEvo-style scalar-only ablation baseline), omits
+    domain-specific OR route diagnostics delta(h) (optimal-departure waiting time,
+    return-leg asymmetry, traversed-arc asymmetry, Nile crossings, cluster dispersion)
+    and supplies only code and scalar fitness scores.
+    """
+    if no_diagnostics:
+        return f"""Compare the top-performing and bottom-performing decomposition heuristics on the {domain} CVRPTW validation batch based solely on their code and scalar fitness scores.
+
+=== TOP PERFORMER: {top_name} ===
+- Fitness Score (lower is better): {top_metrics.get('fitness', 0.0):.2f}
+
+Code:
+```python
+{top_code}
+```
+
+=== BOTTOM PERFORMER: {bottom_name} ===
+- Fitness Score (lower is better): {bottom_metrics.get('fitness', 0.0):.2f}
+
+Code:
+```python
+{bottom_code}
+```
+
+Provide a concise 3-bullet reflection explaining:
+1. What algorithmic differences likely explain the fitness gap between the top and bottom code.
+2. Which structural parts of the top heuristic should be retained.
+3. Concrete code modifications to try next to lower the scalar fitness score.
+"""
+
     return f"""Analyze the performance gap between the top-performing and bottom-performing decomposition heuristics on the {domain} CVRPTW validation batch.
 
 === TOP PERFORMER: {top_name} ===
@@ -135,6 +167,7 @@ def build_mutation_prompt(
     parent_metrics: dict[str, Any],
     reflection: str,
     domain: str = "cairo_osrm",
+    no_diagnostics: bool = False,
 ) -> str:
     """Build structural mutation prompt to synthesize an improved heuristic."""
     focus_hint = (
@@ -146,16 +179,25 @@ def build_mutation_prompt(
         "d[i,0] + d[0,j] - d[i,j], insertion detour d[i,j] + d[j,k] - d[i,k], temporal reachability, "
         "waiting time, and capacity-balanced cluster sizes (~25-42) while avoiding tiny (<10) fragment clusters."
     )
+    if no_diagnostics:
+        parent_block = (
+            f"Parent Heuristic ({parent_name}):\n"
+            f"- Fitness Score (lower is better): {parent_metrics.get('fitness', 0.0):.2f}"
+        )
+    else:
+        parent_block = (
+            f"Parent Heuristic ({parent_name}):\n"
+            f"- Fitness: {parent_metrics.get('fitness', 0.0):.2f}\n"
+            f"- Mean Travel Time: {parent_metrics.get('mean_travel_time', 0.0):.2f}\n"
+            f"- Mean Vehicles: {parent_metrics.get('mean_vehicles', 0.0):.2f}\n"
+            f"- Diagnostics: {parent_metrics.get('diagnostics', {})}"
+        )
     return f"""Perform a STRUCTURAL MUTATION on the parent heuristic below to achieve lower total travel time, fewer vehicles, 100% feasibility, and fast parallel OR-Tools runtime on {domain} CVRPTW instances.
 
 Reflective Diagnosis from Current Generation:
 {reflection}
 
-Parent Heuristic ({parent_name}):
-- Fitness: {parent_metrics.get('fitness', 0.0):.2f}
-- Mean Travel Time: {parent_metrics.get('mean_travel_time', 0.0):.2f}
-- Mean Vehicles: {parent_metrics.get('mean_vehicles', 0.0):.2f}
-- Diagnostics: {parent_metrics.get('diagnostics', {})}
+{parent_block}
 
 ```python
 {parent_code}

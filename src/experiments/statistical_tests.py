@@ -43,8 +43,9 @@ METHOD_DISPLAY: dict[str, str] = {
     "Temporal_Greedy": "Temporal-Greedy + OR-Tools",
     "Best_Gen0_Seed": "Best Gen-0 Seed + OR-Tools",
     "LLM_Euclidean_Transfer": "LLM-Evolved (Euclidean) + OR",
-    "Ours_LLM_Asymmetric": "\\textbf{Ours (ASWM + OR-Tools)}",
-    "Ours_ABSM_PyVRP": "\\textbf{Ours (ASWM + PyVRP)}",
+    "ReEvo_No_Diagnostics": "ReEvo-Style (No Diag.) + OR",
+    "Ours_LLM_Asymmetric": "\\textbf{Ours (ADSM + OR-Tools)}",
+    "Ours_ABSM_PyVRP": "\\textbf{Ours (ADSM + PyVRP)}",
 }
 
 CAIRO_TABLE_METHODS: list[str] = [
@@ -55,6 +56,7 @@ CAIRO_TABLE_METHODS: list[str] = [
     "KMeans_Spatial",
     "Symmetric_PAM",
     "Temporal_Greedy",
+    "ReEvo_No_Diagnostics",
     "Ours_LLM_Asymmetric",
     "Ours_ABSM_PyVRP",
 ]
@@ -192,7 +194,7 @@ def _build_transfer_ablation_table(df: pd.DataFrame) -> str:
         "\\begin{table}[t!]",
         "\\centering",
         "\\caption{Cross-domain transfer ablation on live Greater Cairo--OSRM asymmetric instances: "
-        "12-generation live Gemini heuristic evolved on canonical SINTEF Euclidean benchmarks vs. evolved directly on live asymmetric Cairo road matrices (identical multi-scale $n \\in \\{100, 200, 400\\}$ validation and symmetrized prompts).}",
+        "12-generation live Gemini heuristic evolved on canonical SINTEF Euclidean benchmarks vs. evolved directly on live asymmetric Cairo road matrices ($n \\in \\{100, 200, 400, 600\\}$ Cairo validation and symmetrized prompts).}",
         "\\label{tab:transfer_ablation}",
         "\\scriptsize",
         "\\setlength{\\tabcolsep}{3.5pt}",
@@ -292,17 +294,18 @@ def _build_wilcoxon_table(df: pd.DataFrame) -> tuple[str, dict[str, Any]]:
     friedman_cairo = _compute_friedman_nemenyi(df_cairo, CAIRO_TABLE_METHODS)
 
     pair_specs: list[tuple[str, pd.DataFrame, str, str]] = [
-        ("Ours_OR_vs_Mono_OR_EqWall", ours_ortools, "Monolithic_OR-Tools", "ASWM+OR vs. Mono. OR (EqWall)"),
-        ("Ours_OR_vs_Mono_OR_EqCPU", ours_ortools, "Monolithic_OR-Tools_EqualCPU", "ASWM+OR vs. Mono. OR (EqCPU)"),
-        ("Ours_OR_vs_Random", ours_ortools, "Random_Partition", "ASWM+OR vs. Random + OR"),
-        ("Ours_OR_vs_KMeans", ours_ortools, "KMeans_Spatial", "ASWM+OR vs. K-Means + OR"),
-        ("Ours_OR_vs_Symmetric_PAM", ours_ortools, "Symmetric_PAM", "ASWM+OR vs. Sym.-PAM (Gen-0)"),
-        ("Ours_OR_vs_TempGreedy", ours_ortools, "Temporal_Greedy", "ASWM+OR vs. Temp.-Greedy"),
-        ("Ours_OR_vs_EucTransfer", ours_ortools, "LLM_Euclidean_Transfer", "ASWM+OR vs. LLM (Euclidean)"),
-        ("Ours_OR_vs_Mono_PyVRP", ours_ortools, "Monolithic_PyVRP_HGS", "ASWM+OR vs. Mono. PyVRP"),
-        ("Ours_PyVRP_vs_Mono_OR_EqWall", ours_pyvrp, "Monolithic_OR-Tools", "ASWM+PyVRP vs. Mono. OR (EqWall)"),
-        ("Ours_PyVRP_vs_Mono_OR_EqCPU", ours_pyvrp, "Monolithic_OR-Tools_EqualCPU", "ASWM+PyVRP vs. Mono. OR (EqCPU)"),
-        ("Ours_PyVRP_vs_Mono_PyVRP", ours_pyvrp, "Monolithic_PyVRP_HGS", "ASWM+PyVRP vs. Mono. PyVRP"),
+        ("Ours_OR_vs_Mono_OR_EqWall", ours_ortools, "Monolithic_OR-Tools", "ADSM+OR vs. Mono. OR (EqWall)"),
+        ("Ours_OR_vs_Mono_OR_EqCPU", ours_ortools, "Monolithic_OR-Tools_EqualCPU", "ADSM+OR vs. Mono. OR (EqCPU)"),
+        ("Ours_OR_vs_Random", ours_ortools, "Random_Partition", "ADSM+OR vs. Random + OR"),
+        ("Ours_OR_vs_KMeans", ours_ortools, "KMeans_Spatial", "ADSM+OR vs. K-Means + OR"),
+        ("Ours_OR_vs_Symmetric_PAM", ours_ortools, "Symmetric_PAM", "ADSM+OR vs. Sym.-PAM (Gen-0)"),
+        ("Ours_OR_vs_TempGreedy", ours_ortools, "Temporal_Greedy", "ADSM+OR vs. Temp.-Greedy"),
+        ("Ours_OR_vs_EucTransfer", ours_ortools, "LLM_Euclidean_Transfer", "ADSM+OR vs. LLM (Euclidean)"),
+        ("Ours_OR_vs_ReEvo", ours_ortools, "ReEvo_No_Diagnostics", "ADSM+OR vs. ReEvo (No Diag.)"),
+        ("Ours_OR_vs_Mono_PyVRP", ours_ortools, "Monolithic_PyVRP_HGS", "ADSM+OR vs. Mono. PyVRP"),
+        ("Ours_PyVRP_vs_Mono_OR_EqWall", ours_pyvrp, "Monolithic_OR-Tools", "ADSM+PyVRP vs. Mono. OR (EqWall)"),
+        ("Ours_PyVRP_vs_Mono_OR_EqCPU", ours_pyvrp, "Monolithic_OR-Tools_EqualCPU", "ADSM+PyVRP vs. Mono. OR (EqCPU)"),
+        ("Ours_PyVRP_vs_Mono_PyVRP", ours_pyvrp, "Monolithic_PyVRP_HGS", "ADSM+PyVRP vs. Mono. PyVRP"),
     ]
 
     raw_entries: list[dict[str, Any]] = []

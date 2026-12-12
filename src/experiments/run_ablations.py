@@ -241,6 +241,21 @@ def main() -> None:
         ("Evolved_Symmetrized_Input", cairo_sym_input_fn),
     ]
     # Dynamically construct term-level knockouts matching the evolved source code
+    if "+ 0.15 * asym_diff" in cairo_code:
+        no_asym_fn = load_heuristic_callable(
+            cairo_code.replace("+ 0.15 * asym_diff", "+ 0.0 * asym_diff")
+        )
+        comp_methods.append(("Evolved_No_AsymDiff", no_asym_fn))
+    if "- 0.1 * s_mat" in cairo_code:
+        no_sav_fn = load_heuristic_callable(
+            cairo_code.replace("- 0.1 * s_mat", "- 0.0 * s_mat")
+        )
+        comp_methods.append(("Evolved_No_Savings", no_sav_fn))
+    if "min_sz = max(15, target_size // 2)" in cairo_code:
+        no_abs_fn = load_heuristic_callable(
+            cairo_code.replace("min_sz = max(15, target_size // 2)", "min_sz = 1")
+        )
+        comp_methods.append(("Evolved_No_FragAbsorb", no_abs_fn))
     if "return_penalty = np.abs(t_to_0[:, None] - t_from_0[None, :]) * 0.15" in cairo_code:
         no_ret_fn = load_heuristic_callable(
             cairo_code.replace(

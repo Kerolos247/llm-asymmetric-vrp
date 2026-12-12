@@ -83,11 +83,17 @@ class EvolutionaryEngine:
         population_size: int | None = None,
         generations: int | None = None,
         history_output_path: Path | None = None,
+        seed: int | None = None,
+        no_diagnostics: bool = False,
     ) -> None:
         self.settings = settings if settings is not None else load_settings()
         self.dirs = ensure_project_directories(self.settings)
         self.validation_instances = validation_instances
         self.domain = domain
+        self.no_diagnostics = bool(no_diagnostics)
+        self.seed = int(
+            seed if seed is not None else self.settings.get("project", {}).get("random_seed", 42)
+        )
         self.history_output_path: Path = (
             Path(history_output_path)
             if history_output_path is not None
@@ -114,7 +120,7 @@ class EvolutionaryEngine:
             domain=domain,
         )
         self.system_prompt = get_system_prompt(domain)
-        self.rng = np.random.default_rng(int(self.settings.get("project", {}).get("random_seed", 42)))
+        self.rng = np.random.default_rng(self.seed)
 
         self.history: list[dict[str, Any]] = []
         self.seen_code_hashes: set[int] = set()
@@ -227,6 +233,7 @@ class EvolutionaryEngine:
                 parent_metrics={"fitness": 0.0, "mean_travel_time": 0.0, "mean_vehicles": 0.0, "diagnostics": {}},
                 reflection="Initial diversity exploration for Generation 0.",
                 domain=self.domain,
+                no_diagnostics=self.no_diagnostics,
             )
             name, code = self.llm_client.generate_heuristic(
                 system_prompt=self.system_prompt,
@@ -356,6 +363,7 @@ class EvolutionaryEngine:
                 bottom_code=gen_worst.code,
                 bottom_metrics=gen_worst.to_metrics_dict(),
                 domain=self.domain,
+                no_diagnostics=self.no_diagnostics,
             )
             reflection = self.llm_client.generate_reflection(self.system_prompt, refl_prompt)
 
@@ -393,6 +401,7 @@ class EvolutionaryEngine:
                         parent_metrics=parent.to_metrics_dict(),
                         reflection=reflection,
                         domain=self.domain,
+                        no_diagnostics=self.no_diagnostics,
                     )
                     op_name = "mutation"
 
@@ -429,6 +438,9 @@ class EvolutionaryEngine:
             json.dump(
                 {
                     "domain": self.domain,
+                    "seed": self.seed,
+                    "no_diagnostics": self.no_diagnostics,
+                    "validation_scales": [inst.num_customers for inst in self.validation_instances],
                     "mock_evolution": self.llm_client.mock_mode,
                     "llm_primary_model": self.llm_client.model,
                     "llm_fallback_model": self.llm_client.fallback_model,
@@ -438,6 +450,7 @@ class EvolutionaryEngine:
                     "generations": self.generations,
                     "total_wall_sec": round(total_wall, 3),
                     "winner": best_overall.to_metrics_dict(),
+                    "winner_code": best_overall.code,
                     "history": self.history,
                 },
                 handle,

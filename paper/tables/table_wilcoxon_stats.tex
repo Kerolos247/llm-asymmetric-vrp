@@ -1,6 +1,6 @@
 \begin{table}[t!]
 \centering
-\caption{Scale-normalized paired Wilcoxon signed-rank tests with Holm--Bonferroni family-wise adjustment across all $n_{\mathrm{inst}}=25$ held-out live Greater Cairo--OSRM instances (Friedman omnibus $\chi^2_F=170.0$, $p<0.001$; Nemenyi $\mathrm{CD}_{0.05}=2.40$). Positive $\Delta$ denotes travel-time reduction by the first method; SD uses Bessel correction (\texttt{ddof=1}).}
+\caption{Scale-normalized paired Wilcoxon signed-rank tests with Holm--Bonferroni family-wise adjustment across all $n_{\mathrm{inst}}=25$ held-out live Greater Cairo--OSRM instances (Friedman omnibus $\chi^2_F=189.0$, $p<0.001$; Nemenyi $\mathrm{CD}_{0.05}=2.71$). Positive $\Delta$ denotes travel-time reduction by the first method; SD uses Bessel correction (\texttt{ddof=1}).}
 \label{tab:wilcoxon_stats}
 \scriptsize
 \setlength{\tabcolsep}{2.5pt}
@@ -9,18 +9,19 @@
 \toprule
 Comparison & Mean $\Delta$ (\%) & SD (\%) & W / T / L & $p_{\mathrm{raw}}$ & $p_{\mathrm{Holm}}$ \\
 \midrule
-ASWM+OR vs. Mono. OR (EqWall) & $+7.31\%$ & $7.14\%$ & 20 / 0 / 5 & $<0.001$ & $<0.001$ \\
-ASWM+OR vs. Mono. OR (EqCPU) & $+1.24\%$ & $4.65\%$ & 16 / 0 / 9 & $0.1730$ & $0.1806$ \\
-ASWM+OR vs. Random + OR & $+36.97\%$ & $4.00\%$ & 25 / 0 / 0 & $<0.001$ & $<0.001$ \\
-ASWM+OR vs. K-Means + OR & $+7.25\%$ & $3.83\%$ & 24 / 0 / 1 & $<0.001$ & $<0.001$ \\
-ASWM+OR vs. Sym.-PAM (Gen-0) & $-0.77\%$ & $2.19\%$ & 6 / 0 / 19 & $0.0903$ & $0.1806$ \\
-ASWM+OR vs. Temp.-Greedy & $+7.49\%$ & $2.76\%$ & 25 / 0 / 0 & $<0.001$ & $<0.001$ \\
-ASWM+OR vs. LLM (Euclidean) & $+8.22\%$ & $2.93\%$ & 24 / 0 / 1 & $<0.001$ & $<0.001$ \\
-ASWM+OR vs. Mono. PyVRP & $-8.14\%$ & $2.31\%$ & 0 / 0 / 25 & $<0.001$ & $<0.001$ \\
+ADSM+OR vs. Mono. OR (EqWall) & $+8.98\%$ & $7.31\%$ & 22 / 0 / 3 & $<0.001$ & $<0.001$ \\
+ADSM+OR vs. Mono. OR (EqCPU) & $+2.24\%$ & $4.77\%$ & 18 / 0 / 7 & $0.0296$ & $0.0887$ \\
+ADSM+OR vs. Random + OR & $+37.55\%$ & $4.64\%$ & 25 / 0 / 0 & $<0.001$ & $<0.001$ \\
+ADSM+OR vs. K-Means + OR & $+7.95\%$ & $3.94\%$ & 24 / 0 / 1 & $<0.001$ & $<0.001$ \\
+ADSM+OR vs. Sym.-PAM (Gen-0) & $+0.14\%$ & $2.04\%$ & 14 / 0 / 11 & $0.6338$ & $0.6338$ \\
+ADSM+OR vs. Temp.-Greedy & $+8.46\%$ & $2.52\%$ & 25 / 0 / 0 & $<0.001$ & $<0.001$ \\
+ADSM+OR vs. LLM (Euclidean) & $+9.04\%$ & $3.06\%$ & 24 / 0 / 1 & $<0.001$ & $<0.001$ \\
+ADSM+OR vs. ReEvo (No Diag.) & $-0.33\%$ & $2.02\%$ & 9 / 0 / 16 & $0.2996$ & $0.5992$ \\
+ADSM+OR vs. Mono. PyVRP & $-6.92\%$ & $2.74\%$ & 0 / 0 / 25 & $<0.001$ & $<0.001$ \\
 \midrule
-ASWM+PyVRP vs. Mono. OR (EqWall) & $+10.32\%$ & $8.09\%$ & 24 / 0 / 1 & $<0.001$ & $<0.001$ \\
-ASWM+PyVRP vs. Mono. OR (EqCPU) & $+4.50\%$ & $5.52\%$ & 19 / 0 / 6 & $<0.001$ & $0.0021$ \\
-ASWM+PyVRP vs. Mono. PyVRP & $-4.54\%$ & $2.90\%$ & 1 / 0 / 24 & $<0.001$ & $<0.001$ \\
+ADSM+PyVRP vs. Mono. OR (EqWall) & $+11.94\%$ & $7.96\%$ & 24 / 0 / 1 & $<0.001$ & $<0.001$ \\
+ADSM+PyVRP vs. Mono. OR (EqCPU) & $+5.44\%$ & $5.55\%$ & 21 / 0 / 4 & $<0.001$ & $<0.001$ \\
+ADSM+PyVRP vs. Mono. PyVRP & $-3.38\%$ & $3.28\%$ & 3 / 0 / 22 & $<0.001$ & $<0.001$ \\
 \bottomrule
 \end{tabular}%
 }

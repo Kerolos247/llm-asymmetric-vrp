@@ -1,6 +1,6 @@
 \begin{table}[t!]
 \centering
-\caption{Cross-domain transfer ablation on live Greater Cairo--OSRM asymmetric instances: 12-generation live Gemini heuristic evolved on canonical SINTEF Euclidean benchmarks vs. evolved directly on live asymmetric Cairo road matrices (identical multi-scale $n \in \{100, 200, 400\}$ validation and symmetrized prompts).}
+\caption{Cross-domain transfer ablation on live Greater Cairo--OSRM asymmetric instances: 12-generation live Gemini heuristic evolved on canonical SINTEF Euclidean benchmarks vs. evolved directly on live asymmetric Cairo road matrices ($n \in \{100, 200, 400, 600\}$ Cairo validation and symmetrized prompts).}
 \label{tab:transfer_ablation}
 \scriptsize
 \setlength{\tabcolsep}{3.5pt}
@@ -10,13 +10,13 @@
 Scale & Euclidean-Evolved & Cairo-Evolved & Reduction & Veh. $\Delta$ \\
 ($n$) & Travel Time (s) & Travel Time (s) & (\%) & (Ours$-$Euc) \\
 \midrule
-$100$ & $72{,}116.0$ & $\mathbf{68{,}551.2}$ & $\mathbf{+4.94\%}$ & $-0.2$ \\
-$200$ & $127{,}987.9$ & $\mathbf{116{,}581.5}$ & $\mathbf{+8.91\%}$ & $-2.2$ \\
-$400$ & $226{,}709.9$ & $\mathbf{204{,}698.0}$ & $\mathbf{+9.71\%}$ & $-3.6$ \\
-$600$ & $323{,}639.5$ & $\mathbf{294{,}141.2}$ & $\mathbf{+9.11\%}$ & $-5.0$ \\
-$1000$ & $498{,}022.2$ & $\mathbf{455{,}700.2}$ & $\mathbf{+8.50\%}$ & $-9.8$ \\
+$100$ & $72{,}292.9$ & $\mathbf{69{,}131.6}$ & $\mathbf{+4.37\%}$ & $-0.2$ \\
+$200$ & $128{,}386.7$ & $\mathbf{116{,}269.5}$ & $\mathbf{+9.44\%}$ & $-2.0$ \\
+$400$ & $227{,}399.1$ & $\mathbf{204{,}034.3}$ & $\mathbf{+10.27\%}$ & $-3.0$ \\
+$600$ & $322{,}730.8$ & $\mathbf{287{,}776.8}$ & $\mathbf{+10.83\%}$ & $-6.6$ \\
+$1000$ & $497{,}225.6$ & $\mathbf{446{,}118.2}$ & $\mathbf{+10.28\%}$ & $-8.4$ \\
 \midrule
-Mean & $249{,}695.1$ & $\mathbf{227{,}934.4}$ & $\mathbf{+8.71\%}$ & $-4.2$ \\
+Mean & $249{,}607.0$ & $\mathbf{224{,}666.1}$ & $\mathbf{+9.99\%}$ & $-4.0$ \\
 \bottomrule
 \end{tabular}%
 }

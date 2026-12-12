@@ -67,7 +67,7 @@ evolution:
   mutation_rate: 0.65
   crossover_rate: 0.35
   sandbox_timeout_sec: 8.0
-  validation_scales: [100, 200, 400]
+  validation_scales: [100, 200, 400, 600]
   validation_instances_per_scale: 1
   llm:
     provider: "openai_compatible"

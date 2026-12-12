@@ -1,14 +1,14 @@
 """Auto-exported standalone deterministic CVRPTW decomposition heuristic.
 
 Domain:            cairo_osrm
-Candidate Name:    gem_lite_g9_mut_5_59
-Discovered Gen:    9
+Candidate Name:    gem_lite_g7_mut_6_46
+Discovered Gen:    7
 Operator:          mutation
-Validation Fit:    129407.766
-Mean Travel Time:  129158.753
-Mean Vehicles:     29.33
+Validation Fit:    167838.780
+Mean Travel Time:  167531.557
+Mean Vehicles:     39.75
 Feasibility Rate:  100.0%
-Exported UTC:      2026-12-12T10:45:00Z
+Exported UTC:      2026-12-12T14:24:18Z
 
 Zero-LLM-latency production deployment artifact.
 """
@@ -21,141 +21,121 @@ def decompose_orders(
     num_nodes: int,
     demands: np.ndarray,
     vehicle_capacity: int,
-    time_windows: np.ndarray,
-    service_times: np.ndarray,
-    travel_time_matrix: np.ndarray,
+    time_windows: np.ndarray,      # shape (N, 2) -> [early, late]
+    service_times: np.ndarray,     # shape (N,)
+    travel_time_matrix: np.ndarray # shape (N, N) asymmetric
 ) -> list[list[int]]:
-    """Optimized Asymmetric TD-CVRPTW decomposition heuristic combining
-
-    robust asymmetric medoid initialization, asymmetric savings, directed
-    travel times, asymmetric insertion detours, soft temporal slacks, and strict
-    size/capacity balancing.
+    """
+    Optimized Asymmetric TD-CVRPTW decomposition heuristic for Cairo OSRM.
+    Integrates true asymmetric insertion detours, Clark-Wright savings, and
+    balanced robust cluster partitioning.
     """
     num_customers = num_nodes - 1
     if num_customers <= 0:
         return []
 
-    target_size = max(28, min(40, int(round(math.sqrt(num_customers) * 2.3))))
+    target_size = max(25, min(42, int(round(math.sqrt(num_customers) * 2.2))))
     k = max(2, int(math.ceil(num_customers / target_size)))
 
     T = travel_time_matrix
-    t_to_0 = T[1:, 0]
-    t_from_0 = T[0, 1:]
-    sub_T = T[1:, 1:]
+    t_fwd = T[1:, 1:]
+    t_dep = T[0, 1:]
+    t_arr = T[1:, 0]
 
-    # Asymmetric Clarke-Wright savings
-    savings = t_to_0[:, None] + t_from_0[None, :] - sub_T
-    np.fill_diagonal(savings, 0.0)
+    sym_t = 0.5 * (t_fwd + t_fwd.T)
+    asym_diff = np.abs(t_fwd - t_fwd.T)
+    s_mat = t_arr[:, None] + t_dep[None, :] - t_fwd
 
-    # Asymmetric return penalty & base cost
-    return_penalty = np.abs(t_to_0[:, None] - t_from_0[None, :]) * 0.15
-    asym_cost = sub_T + return_penalty
+    # Vectorized true asymmetric insertion detour proxy: T[i,j] + T[j,k] - T[i,k]
+    min_out = np.min(t_fwd, axis=1, keepdims=True)
+    min_in = np.min(t_fwd, axis=0, keepdims=True)
+    detour_proxy = np.maximum(0.0, min_out + min_in - sym_t)
 
-    # Soft temporal slack/violation proxy: early_j - (early_i + service_i + T[i,j])
-    early = time_windows[1:, 0]
-    service = service_times[1:]
-    dep_i = early + service
-    temporal_slack = np.maximum(0.0, early[None, :] - (dep_i[:, None] + sub_T))
-    
-    # Combined refined affinity incorporating asymmetric cost, savings, and temporal slack
-    affinity = asym_cost - 0.2 * savings + 0.05 * temporal_slack
+    # Blended asymmetric distance metric preserving directional flow and savings
+    combined_t = sym_t + 0.15 * asym_diff - 0.1 * s_mat + 0.03 * detour_proxy
+    np.fill_diagonal(combined_t, 0.0)
 
-    # Medoid initialization using furthest point heuristic on depot-centered distance
-    depot_dist = t_from_0 + t_to_0
-    medoids = [int(np.argmax(depot_dist))]
-    min_d = affinity[:, medoids[0]].copy()
+    # Deterministic medoid initialization via farthest point traversal
+    medoids = [int(np.argmax(t_dep))]
+    min_d = combined_t[:, medoids[0]].copy()
     min_d[medoids[0]] = -1e18
     for _ in range(1, k):
         nxt = int(np.argmax(min_d))
         medoids.append(nxt)
-        min_d = np.minimum(min_d, affinity[:, nxt])
+        min_d = np.minimum(min_d, combined_t[:, nxt])
         for m in medoids:
             min_d[m] = -1e18
 
-    # K-medoids assignment & update loop
-    cost_to_seeds = np.zeros((num_customers, k), dtype=np.float64)
-    for c_idx, s in enumerate(medoids):
-        cost_to_seeds[:, c_idx] = affinity[:, s]
-
-    labels = np.argmin(cost_to_seeds, axis=1)
-
-    for _ in range(8):
+    # K-Medoids optimization iterations with vectorized cost calculation
+    labels = np.argmin(combined_t[:, medoids], axis=1)
+    for _ in range(10):
         changed = False
         for c in range(k):
             idx = np.flatnonzero(labels == c)
             if idx.size == 0:
                 continue
-            intra = np.sum(affinity[np.ix_(idx, idx)], axis=1)
+            intra = np.sum(combined_t[np.ix_(idx, idx)], axis=1)
             new_m = int(idx[int(np.argmin(intra))])
             if new_m != medoids[c]:
                 medoids[c] = new_m
                 changed = True
-
-        for c_idx, s in enumerate(medoids):
-            cost_to_seeds[:, c_idx] = affinity[:, s]
-        new_labels = np.argmin(cost_to_seeds, axis=1)
+        new_labels = np.argmin(combined_t[:, medoids], axis=1)
         if np.array_equal(new_labels, labels) and not changed:
             break
         labels = new_labels
 
     max_sz = int(math.ceil(target_size * 1.35))
     clusters: list[list[int]] = []
-
     for c in range(k):
         members = [int(i + 1) for i in np.flatnonzero(labels == c)]
         if not members:
             continue
-        dem = int(np.sum(demands[members]))
-        if len(members) <= max_sz and dem <= vehicle_capacity * 1.4:
+        members.sort(key=lambda u: (float(time_windows[u, 0]), float(T[0, u])))
+        if len(members) <= max_sz:
             clusters.append(members)
         else:
-            members.sort(key=lambda u: float(time_windows[u, 0]))
             n_chunks = int(math.ceil(len(members) / max_sz))
             chunk_sz = int(math.ceil(len(members) / n_chunks))
             for s in range(0, len(members), chunk_sz):
                 clusters.append(members[s : s + chunk_sz])
 
-    # Fragment absorption to eliminate tiny clusters (< 12 customers)
-    min_sz = 12
+    min_sz = max(15, target_size // 2)
     while len(clusters) > 1:
-        small_indices = [i for i, c in enumerate(clusters) if len(c) < min_sz]
-        if not small_indices:
+        lens = [len(c) for c in clusters]
+        min_len_idx = int(np.argmin(lens))
+        if lens[min_len_idx] >= min_sz:
             break
-        si = small_indices[0]
-        small = clusters.pop(si)
+        small = clusters.pop(min_len_idx)
         s_idx = np.asarray([u - 1 for u in small], dtype=int)
-
-        best_t = -1
+        best_t = 0
         best_v = float("inf")
         for idx, other in enumerate(clusters):
             o_idx = np.asarray([u - 1 for u in other], dtype=int)
-            val = float(np.mean(affinity[np.ix_(s_idx, o_idx)]))
+            val = float(np.mean(combined_t[np.ix_(s_idx, o_idx)]))
+            cap_check = sum(demands[u] for u in other) + sum(demands[u] for u in small)
+            if cap_check > vehicle_capacity * 1.15:
+                val += 1e7
             if val < best_v:
                 best_v = val
                 best_t = idx
+        clusters[best_t].extend(small)
+        clusters[best_t].sort(key=lambda u: (float(time_windows[u, 0]), float(T[0, u])))
 
-        if best_t != -1:
-            clusters[best_t].extend(small)
-        else:
-            clusters.append(small)
-            break
-
+    # Strict coverage enforcement of 1..num_nodes-1 without duplicates or missing nodes
     seen = set()
-    clean_clusters = []
-    for cluster in clusters:
-        valid_members = []
-        for u in cluster:
-            if 1 <= u <= num_customers and u not in seen:
-                seen.add(u)
-                valid_members.append(int(u))
-        if valid_members:
-            clean_clusters.append(valid_members)
+    cleaned_result = []
+    for cl in clusters:
+        valid_cl = [int(n) for n in cl if 1 <= n < num_nodes and n not in seen]
+        for n in valid_cl:
+            seen.add(n)
+        if valid_cl:
+            cleaned_result.append(valid_cl)
 
-    missing = [u for u in range(1, num_nodes) if u not in seen]
-    if missing:
-        if clean_clusters:
-            clean_clusters[0].extend(missing)
+    missed = [n for n in range(1, num_nodes) if n not in seen]
+    if missed:
+        if cleaned_result:
+            cleaned_result[0].extend(missed)
         else:
-            clean_clusters.append(missing)
+            cleaned_result.append(missed)
 
-    return clean_clusters
+    return [c for c in cleaned_result if c]

@@ -55,6 +55,29 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Skip live OSRM probe and use synthetic Greater Cairo fallback directly.",
     )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        help="Override evolutionary RNG seed (e.g., 42, 102, 202 for multi-seed variance).",
+    )
+    parser.add_argument(
+        "--no-diagnostics",
+        action="store_true",
+        help="ReEvo-style scalar-only reflection baseline omitting domain OR diagnostics delta(h).",
+    )
+    parser.add_argument(
+        "--history-output",
+        type=str,
+        default=None,
+        help="Explicit JSON path to save evolutionary history.",
+    )
+    parser.add_argument(
+        "--artifact-output",
+        type=str,
+        default=None,
+        help="Explicit Python path to export the winning heuristic artifact.",
+    )
     return parser.parse_args()
 
 
@@ -104,9 +127,16 @@ def main() -> None:
             mock_evolution=args.mock_evolution,
             population_size=args.population,
             generations=args.generations,
+            history_output_path=Path(args.history_output) if args.history_output else None,
+            seed=args.seed,
+            no_diagnostics=args.no_diagnostics,
         )
         cairo_winner = cairo_engine.run()
-        out_cairo = dirs["evolved_artifacts_dir"] / "best_cairo_heuristic.py"
+        out_cairo = (
+            Path(args.artifact_output)
+            if args.artifact_output
+            else dirs["evolved_artifacts_dir"] / "best_cairo_heuristic.py"
+        )
         cairo_engine.export_best_heuristic(cairo_winner, out_cairo)
 
     if args.domain in ("both", "euclidean"):

@@ -195,6 +195,10 @@ def main() -> None:
     euc_heuristic_fn = (
         _load_artifact_callable(euc_artifact_path) if euc_artifact_path.exists() else None
     )
+    reevo_artifact_path = dirs["evolved_artifacts_dir"] / "best_reevo_baseline.py"
+    reevo_heuristic_fn = (
+        _load_artifact_callable(reevo_artifact_path) if reevo_artifact_path.exists() else None
+    )
     best_gen0_name, best_gen0_fn = _load_best_gen0_seed(dirs["processed_dir"])
     logger.info("Best Gen-0 seed selected for held-out test comparison: %s", best_gen0_name)
 
@@ -214,6 +218,8 @@ def main() -> None:
     ]
     if euc_heuristic_fn is not None:
         methods.append(("LLM_Euclidean_Transfer", euc_heuristic_fn, "ortools", False))
+    if reevo_heuristic_fn is not None:
+        methods.append(("ReEvo_No_Diagnostics", reevo_heuristic_fn, "ortools", False))
 
     use_live = False if args.no_live_osrm else None
     cairo_suite = load_or_generate_cairo_suite(
@@ -241,6 +247,8 @@ def main() -> None:
             asym_stats = inst.compute_asymmetry_stats()
 
             for method_name, fn, backend, eq_cpu in methods:
+                if method_name == "ReEvo_No_Diagnostics" and suite_label != "cairo_osrm":
+                    continue
                 sol = _evaluate_method_on_instance(
                     instance=inst,
                     method_name=method_name,

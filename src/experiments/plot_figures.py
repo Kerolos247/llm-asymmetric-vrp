@@ -70,7 +70,146 @@ def _save_fig(fig: plt.Figure, figures_dir: Path, stem: str) -> None:
 
 
 def plot_convergence(processed_dir: Path, figures_dir: Path) -> None:
-    """Plot 12-generation live evolutionary fitness convergence (best & population mean)."""
+    """Plot 12-generation multi-seed (Mean +/- SD) live evolutionary convergence + ReEvo baseline."""
+    seed_files = [
+        processed_dir / f"evolution_history_cairo_seed{sd}.json"
+        for sd in (42, 102, 202)
+    ]
+    reevo_path = processed_dir / "evolution_history_cairo_reevo_baseline.json"
+
+    if all(p.exists() for p in seed_files):
+        seed_datas = [json.loads(p.read_text(encoding="utf-8")) for p in seed_files]
+        gens = [h["generation"] for h in seed_datas[0]["history"]]
+        elite_mat = np.array(
+            [[h["best_fitness"] / 1000.0 for h in d["history"]] for d in seed_datas],
+            dtype=np.float64,
+        )
+        pop_mean_mat = np.array(
+            [[h["mean_fitness"] / 1000.0 for h in d["history"]] for d in seed_datas],
+            dtype=np.float64,
+        )
+        elite_mean = elite_mat.mean(axis=0)
+        elite_sd = elite_mat.std(axis=0, ddof=1)
+        pop_mean = pop_mean_mat.mean(axis=0)
+        pop_sd = pop_mean_mat.std(axis=0, ddof=1)
+
+        # Best overall seed trajectory (seed=102)
+        best_idx = int(np.argmin([d["winner"]["fitness"] for d in seed_datas]))
+        best_data = seed_datas[best_idx]
+        best_curve = elite_mat[best_idx]
+
+        fig, ax = plt.subplots(figsize=(5.4, 3.35))
+        # Population Mean +/- SD band
+        ax.fill_between(
+            gens,
+            pop_mean - pop_sd,
+            pop_mean + pop_sd,
+            color="#DD8452",
+            alpha=0.14,
+        )
+        ax.plot(
+            gens,
+            pop_mean,
+            linestyle="--",
+            marker="s",
+            markersize=4.5,
+            color="#DD8452",
+            linewidth=1.5,
+            label="Ours Pop. Mean (3-Seed Mean ± SD)",
+        )
+        # Elite Best +/- SD band across 3 seeds
+        ax.fill_between(
+            gens,
+            elite_mean - elite_sd,
+            elite_mean + elite_sd,
+            color="#1F4E79",
+            alpha=0.20,
+            label="Ours Elite ± 1 SD (3 Live Seeds)",
+        )
+        ax.plot(
+            gens,
+            elite_mean,
+            linestyle="-",
+            marker="o",
+            markersize=4.8,
+            color="#1F4E79",
+            linewidth=2.1,
+            label="Ours Elite Mean (OR Diagnostics)",
+        )
+        ax.plot(
+            gens,
+            best_curve,
+            linestyle=":",
+            marker="^",
+            markersize=4.2,
+            color="#17BECF",
+            linewidth=1.7,
+            label=f"Best Seed (Seed {best_data.get('seed', 102)}: ADSM)",
+        )
+
+        # Overlay ReEvo-style (scalar-only reflection, no OR diagnostics) baseline
+        if reevo_path.exists():
+            reevo_data = json.loads(reevo_path.read_text(encoding="utf-8"))
+            reevo_best = [h["best_fitness"] / 1000.0 for h in reevo_data["history"]]
+            ax.plot(
+                gens,
+                reevo_best,
+                linestyle="-.",
+                marker="D",
+                markersize=4.2,
+                color="#C44E52",
+                linewidth=1.7,
+                label="ReEvo-Style Elite (No OR Diagnostics)",
+            )
+
+        # Gen-0 Symmetric PAM baseline reference line
+        pam_vals = []
+        for d in seed_datas:
+            for ind in d["history"][0]["individuals"]:
+                if ind["name"] == "seed_symmetric_pam":
+                    pam_vals.append(ind["fitness"] / 1000.0)
+        if pam_vals:
+            pam_ref = float(np.mean(pam_vals))
+            ax.axhline(
+                pam_ref,
+                color="#555555",
+                linestyle=":",
+                linewidth=1.1,
+                label=f"Gen-0 Symmetric PAM ({pam_ref:.1f}k)",
+            )
+
+        win_gen = int(best_data["winner"]["generation"])
+        win_val = float(best_data["winner"]["fitness"]) / 1000.0
+        y_top = float(np.max(pop_mean + pop_sd))
+        y_bot = min(win_val, float(np.min(elite_mean - elite_sd)))
+        span = y_top - y_bot
+
+        ax.annotate(
+            f"ADSM Winner (Gen {win_gen}): {win_val:.1f}k",
+            xy=(win_gen, win_val),
+            xytext=(max(0.4, win_gen - 4.1), win_val + span * 0.25),
+            arrowprops={"arrowstyle": "->", "color": "#1F4E79", "lw": 1.1},
+            fontsize=7.3,
+            fontweight="bold",
+            color="#1F4E79",
+            bbox={
+                "boxstyle": "round,pad=0.22",
+                "facecolor": "white",
+                "alpha": 0.90,
+                "edgecolor": "#1F4E79",
+                "lw": 0.6,
+            },
+        )
+
+        ax.set_title("Multi-Seed Live Evolution (3 Seeds, $n \\in \\{100..600\\}$) vs. ReEvo")
+        ax.set_xlabel("Evolutionary Generation ($g$)")
+        ax.set_ylabel("Validation Fitness Score ($\\times 10^3$)")
+        ax.set_xticks(gens)
+        ax.set_ylim(y_bot - span * 0.08, y_top + span * 0.08)
+        ax.legend(frameon=True, facecolor="white", framealpha=0.93, loc="upper right", fontsize=6.7)
+        _save_fig(fig, figures_dir, "fig_convergence")
+        return
+
     hist_path = processed_dir / "evolution_history_cairo_osrm.json"
     if not hist_path.exists():
         logger.warning("Missing %s; skipping convergence figure.", hist_path)
@@ -89,29 +228,11 @@ def plot_convergence(processed_dir: Path, figures_dir: Path) -> None:
     ax.fill_between(gens, best_fit, worst_fit, color="#4C72B0", alpha=0.13, label="Valid Population Range (Min–Max)")
     ax.plot(gens, mean_fit, linestyle="--", marker="s", color="#DD8452", label="Population Mean Fitness")
     ax.plot(gens, best_fit, linestyle="-", marker="o", color="#1F4E79", linewidth=2.2, label="Elite Best Fitness")
-
-    # Annotate final winner cleanly above the elite curve (never overlapping bottom border)
-    win_gen = int(data["winner"]["generation"])
-    win_val = float(data["winner"]["fitness"]) / 1000.0
-    span = max(worst_fit) - min(best_fit)
-    ax.annotate(
-        f"Winner (Gen {win_gen}): {win_val:.1f}k",
-        xy=(win_gen, win_val),
-        xytext=(max(0.5, win_gen - 3.6), win_val + span * 0.24),
-        arrowprops={"arrowstyle": "->", "color": "#1F4E79", "lw": 1.1},
-        fontsize=7.6,
-        fontweight="bold",
-        color="#1F4E79",
-        bbox={"boxstyle": "round,pad=0.2", "facecolor": "white", "alpha": 0.88, "edgecolor": "#1F4E79", "lw": 0.6},
-    )
-
     ax.set_title("Pure Live 12-Generation Evolutionary Convergence (Cairo–OSRM)")
     ax.set_xlabel("Evolutionary Generation ($g$)")
     ax.set_ylabel("Validation Fitness Score ($\\times 10^3$)")
     ax.set_xticks(gens)
-    ax.set_ylim(min(best_fit) - span * 0.08, max(worst_fit) + span * 0.08)
     ax.legend(frameon=True, facecolor="white", framealpha=0.92, loc="upper right")
-
     _save_fig(fig, figures_dir, "fig_convergence")
 
 
@@ -134,8 +255,8 @@ def plot_scaling(df: pd.DataFrame, processed_dir: Path, figures_dir: Path) -> No
         ("KMeans_Spatial", "K-Means Spatial + OR", "#DD8452", "s", "-."),
         ("Temporal_Greedy", "Temporal-Greedy + OR", "#55A868", "D", "-."),
         ("Symmetric_PAM", "Symmetric PAM + OR", "#8172B3", "P", "--"),
-        ("Ours_LLM_Asymmetric", "Ours (ASWM + OR)", "#1F4E79", "o", "-"),
-        ("Ours_ABSM_PyVRP", "Ours (ASWM + PyVRP)", "#17BECF", "*", "-"),
+        ("Ours_LLM_Asymmetric", "Ours (ADSM + OR)", "#1F4E79", "o", "-"),
+        ("Ours_ABSM_PyVRP", "Ours (ADSM + PyVRP)", "#17BECF", "*", "-"),
     ]
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(7.6, 3.35))
@@ -171,8 +292,8 @@ def plot_scaling(df: pd.DataFrame, processed_dir: Path, figures_dir: Path) -> No
             df_thr = pd.DataFrame(thr_recs)
             threads = sorted(df_thr["threads"].unique())
             for b_key, label, color, marker in [
-                ("ortools", "Ours (ASWM + OR-Tools)", "#1F4E79", "o"),
-                ("pyvrp", "Ours (ASWM + PyVRP)", "#17BECF", "*"),
+                ("ortools", "Ours (ADSM + OR-Tools)", "#1F4E79", "o"),
+                ("pyvrp", "Ours (ADSM + PyVRP)", "#17BECF", "*"),
             ]:
                 sub_b = df_thr[df_thr["backend"] == b_key].groupby("threads")["runtime_sec"].mean()
                 ys = [float(sub_b.loc[w]) for w in threads if w in sub_b.index]
