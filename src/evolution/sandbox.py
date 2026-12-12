@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import math
 import multiprocessing
+from queue import Empty as QueueEmpty
 import time
 from dataclasses import dataclass
 from typing import Any, Callable
@@ -70,6 +71,7 @@ BLOCKED_CALL_NAMES: frozenset[str] = frozenset(
 BLOCKED_DUNDER_ATTRS: frozenset[str] = frozenset(
     {
         "__subclasses__",
+        "__base__",
         "__bases__",
         "__mro__",
         "__globals__",
@@ -81,6 +83,65 @@ BLOCKED_DUNDER_ATTRS: frozenset[str] = frozenset(
         "__import__",
         "__loader__",
         "__spec__",
+    }
+)
+
+# Dangerous attributes & submodules on numpy/scipy that expose OS/sys access or file I/O
+BLOCKED_ATTR_NAMES: frozenset[str] = frozenset(
+    {
+        "os",
+        "sys",
+        "subprocess",
+        "socket",
+        "shutil",
+        "pathlib",
+        "ctypes",
+        "importlib",
+        "builtins",
+        "pickle",
+        "io",
+        "tempfile",
+        "system",
+        "popen",
+        "f2py",
+        "testing",
+        "distutils",
+        "_lib",
+        "npyio",
+        "fromfile",
+        "tofile",
+        "loadtxt",
+        "savetxt",
+        "genfromtxt",
+        "load",
+        "save",
+        "savez",
+        "savez_compressed",
+        "memmap",
+        "DataSource",
+        "savemat",
+        "loadmat",
+        "whosmat",
+        "mmread",
+        "mmwrite",
+        "netcdf_file",
+        "wavfile",
+        "hb_read",
+        "hb_write",
+    }
+)
+
+BLOCKED_SUBMODULE_SEGMENTS: frozenset[str] = frozenset(
+    {
+        "io",
+        "f2py",
+        "testing",
+        "distutils",
+        "_lib",
+        "npyio",
+        "ctypeslib",
+        "sys",
+        "os",
     }
 )
 
@@ -121,9 +182,15 @@ def _make_safe_builtins() -> dict[str, Any]:
     ) -> Any:
         if level != 0:
             raise ASTSecurityError("Relative imports are disallowed in sandbox.")
-        root = name.split(".")[0]
+        parts = name.split(".")
+        root = parts[0]
         if root in BLOCKED_MODULES or root not in ALLOWED_ROOT_MODULES:
             raise ASTSecurityError(f"Blocked module import in sandbox: '{name}'")
+        if any(seg in BLOCKED_SUBMODULE_SEGMENTS or seg.startswith("__") for seg in parts[1:]):
+            raise ASTSecurityError(f"Blocked submodule import in sandbox: '{name}'")
+        for item in fromlist or ():
+            if item in BLOCKED_ATTR_NAMES or item in BLOCKED_SUBMODULE_SEGMENTS or str(item).startswith("__"):
+                raise ASTSecurityError(f"Blocked symbol import in sandbox: '{name}.{item}'")
         return __import__(name, globals_, locals_, fromlist, level)
 
     return {
@@ -183,40 +250,78 @@ def validate_heuristic_ast(code: str) -> ast.Module:
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
-                root = alias.name.split(".")[0]
+                parts = alias.name.split(".")
+                root = parts[0]
                 if root in BLOCKED_MODULES or root not in ALLOWED_ROOT_MODULES:
                     raise ASTSecurityError(
                         f"Disallowed import '{alias.name}'. Only {sorted(ALLOWED_ROOT_MODULES - {'__future__'})} are permitted."
+                    )
+                if any(seg in BLOCKED_SUBMODULE_SEGMENTS or seg.startswith("__") for seg in parts[1:]):
+                    raise ASTSecurityError(
+                        f"Disallowed submodule import '{alias.name}' (OS/IO/internal submodule blocked)."
                     )
         elif isinstance(node, ast.ImportFrom):
             if node.level and node.level > 0:
                 raise ASTSecurityError("Relative imports are prohibited.")
             module_name = node.module or ""
-            root = module_name.split(".")[0]
+            parts = module_name.split(".")
+            root = parts[0]
             if root in BLOCKED_MODULES or root not in ALLOWED_ROOT_MODULES:
                 raise ASTSecurityError(
                     f"Disallowed from-import '{module_name}'. Only {sorted(ALLOWED_ROOT_MODULES - {'__future__'})} are permitted."
                 )
+            if any(seg in BLOCKED_SUBMODULE_SEGMENTS or seg.startswith("__") for seg in parts[1:]):
+                raise ASTSecurityError(
+                    f"Disallowed submodule from-import '{module_name}' (OS/IO/internal submodule blocked)."
+                )
+            for alias in node.names:
+                if (
+                    alias.name == "*"
+                    or alias.name in BLOCKED_ATTR_NAMES
+                    or alias.name in BLOCKED_SUBMODULE_SEGMENTS
+                    or alias.name.startswith("__")
+                ):
+                    raise ASTSecurityError(
+                        f"Disallowed imported symbol '{alias.name}' from '{module_name}'."
+                    )
         elif isinstance(node, ast.Call):
             if isinstance(node.func, ast.Name):
-                if node.func.id in BLOCKED_CALL_NAMES:
+                if node.func.id in BLOCKED_CALL_NAMES or node.func.id.startswith("__"):
                     raise ASTSecurityError(f"Blocked builtin call '{node.func.id}()'.")
             elif isinstance(node.func, ast.Attribute):
-                if node.func.attr in BLOCKED_CALL_NAMES or node.func.attr in BLOCKED_DUNDER_ATTRS:
+                if (
+                    node.func.attr in BLOCKED_CALL_NAMES
+                    or node.func.attr in BLOCKED_DUNDER_ATTRS
+                    or node.func.attr in BLOCKED_ATTR_NAMES
+                    or node.func.attr.startswith("__")
+                ):
                     raise ASTSecurityError(f"Blocked attribute call '.{node.func.attr}()'.")
         elif isinstance(node, ast.Attribute):
-            if node.attr in BLOCKED_DUNDER_ATTRS:
-                raise ASTSecurityError(f"Blocked dunder attribute access '.{node.attr}'.")
+            if (
+                node.attr.startswith("__")
+                or node.attr in BLOCKED_DUNDER_ATTRS
+                or node.attr in BLOCKED_ATTR_NAMES
+            ):
+                raise ASTSecurityError(f"Blocked attribute access '.{node.attr}'.")
         elif isinstance(node, ast.Name):
-            if node.id in BLOCKED_CALL_NAMES and isinstance(node.ctx, ast.Load):
-                raise ASTSecurityError(f"Reference to blocked builtin '{node.id}'.")
+            if (
+                (node.id in BLOCKED_CALL_NAMES or node.id.startswith("__"))
+                and isinstance(node.ctx, ast.Load)
+            ):
+                raise ASTSecurityError(f"Reference to blocked identifier '{node.id}'.")
         elif isinstance(node, ast.FunctionDef) and node.name == "decompose_orders":
             found_decompose = True
             arg_names = tuple(a.arg for a in node.args.args)
-            if len(arg_names) != len(EXPECTED_SIGNATURE_ARGS):
+            if (
+                arg_names != EXPECTED_SIGNATURE_ARGS
+                or bool(node.args.posonlyargs)
+                or bool(node.args.kwonlyargs)
+                or node.args.vararg is not None
+                or node.args.kwarg is not None
+            ):
                 raise ASTSecurityError(
-                    f"decompose_orders must accept exactly {len(EXPECTED_SIGNATURE_ARGS)} arguments "
-                    f"{EXPECTED_SIGNATURE_ARGS}, got {arg_names}."
+                    f"decompose_orders must have exact parameters {EXPECTED_SIGNATURE_ARGS} "
+                    f"(no *args/**kwargs/kw-only args), got {arg_names}."
                 )
 
     if not found_decompose:
@@ -408,30 +513,31 @@ def execute_heuristic_in_sandbox(
             is_deterministic=False,
         )
 
-    if not queue.empty():
-        status, data, elapsed, is_det = queue.get()
-        if status == "ok":
-            return SandboxExecutionResult(
-                success=True,
-                clusters=data,
-                runtime_sec=float(elapsed),
-                error_message="" if is_det else "Non-deterministic heuristic output detected.",
-                is_deterministic=bool(is_det),
-            )
+    try:
+        status, data, elapsed, is_det = queue.get(timeout=2.0)
+    except QueueEmpty:
         return SandboxExecutionResult(
             success=False,
             clusters=None,
-            runtime_sec=float(elapsed),
-            error_message=str(data),
-            is_deterministic=bool(is_det),
+            runtime_sec=0.0,
+            error_message="Sandbox subprocess terminated without returning a result.",
+            is_deterministic=False,
         )
 
+    if status == "ok":
+        return SandboxExecutionResult(
+            success=True,
+            clusters=data,
+            runtime_sec=float(elapsed),
+            error_message="" if is_det else "Non-deterministic heuristic output detected.",
+            is_deterministic=bool(is_det),
+        )
     return SandboxExecutionResult(
         success=False,
         clusters=None,
-        runtime_sec=0.0,
-        error_message="Sandbox subprocess terminated without returning a result.",
-        is_deterministic=False,
+        runtime_sec=float(elapsed),
+        error_message=str(data),
+        is_deterministic=bool(is_det),
     )
 
 

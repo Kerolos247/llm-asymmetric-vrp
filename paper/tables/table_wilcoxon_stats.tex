@@ -1,23 +1,26 @@
 \begin{table}[t!]
 \centering
-\caption{Paired Wilcoxon signed-rank tests across all $n=25$ held-out live Greater Cairo--OSRM instances ($5$ instances per scale across $N \in \{100, 200, 400, 600, 1000\}$). Positive $\Delta$ denotes travel-time reduction by the first method.}
+\caption{Scale-normalized paired Wilcoxon signed-rank tests with Holm--Bonferroni family-wise adjustment across all $n_{\mathrm{inst}}=25$ held-out live Greater Cairo--OSRM instances (Friedman omnibus $\chi^2_F=170.0$, $p<0.001$; Nemenyi $\mathrm{CD}_{0.05}=2.40$). Positive $\Delta$ denotes travel-time reduction by the first method; SD uses Bessel correction (\texttt{ddof=1}).}
 \label{tab:wilcoxon_stats}
 \scriptsize
-\setlength{\tabcolsep}{3.5pt}
+\setlength{\tabcolsep}{3.0pt}
 \resizebox{\linewidth}{!}{%
-\begin{tabular}{lrrrr}
+\begin{tabular}{lrrrrr}
 \toprule
-Comparison & Mean $\Delta$ (\%) & Std (\%) & W / T / L & $p$-value \\
+Comparison & Mean $\Delta$ (\%) & SD (\%) & W / T / L & $p_{\mathrm{raw}}$ & $p_{\mathrm{Holm}}$ \\
 \midrule
-ABSM+OR vs. Mono. OR-Tools & $+6.87\%$ & $6.21\%$ & 21 / 0 / 4 & $<0.001$ \\
-ABSM+OR vs. Random + OR & $+37.72\%$ & $3.92\%$ & 25 / 0 / 0 & $<0.001$ \\
-ABSM+OR vs. K-Means + OR & $+8.12\%$ & $2.98\%$ & 25 / 0 / 0 & $<0.001$ \\
-ABSM+OR vs. Temp.-Greedy & $+8.41\%$ & $3.06\%$ & 25 / 0 / 0 & $<0.001$ \\
-ABSM+OR vs. LLM (Euclidean) & $+9.83\%$ & $4.37\%$ & 24 / 0 / 1 & $<0.001$ \\
-ABSM+OR vs. Mono. PyVRP & $-7.61\%$ & $2.05\%$ & 0 / 0 / 25 & $<0.001$ \\
+ASWM+OR vs. Mono. OR (EqWall) & $+7.31\%$ & $7.14\%$ & 20 / 0 / 5 & $<0.001$ & $<0.001$ \\
+ASWM+OR vs. Mono. OR (EqCPU) & $+1.24\%$ & $4.65\%$ & 16 / 0 / 9 & $0.1730$ & $0.1806$ \\
+ASWM+OR vs. Random + OR & $+36.97\%$ & $4.00\%$ & 25 / 0 / 0 & $<0.001$ & $<0.001$ \\
+ASWM+OR vs. K-Means + OR & $+7.25\%$ & $3.83\%$ & 24 / 0 / 1 & $<0.001$ & $<0.001$ \\
+ASWM+OR vs. Sym.-PAM (Gen-0) & $-0.77\%$ & $2.19\%$ & 6 / 0 / 19 & $0.0903$ & $0.1806$ \\
+ASWM+OR vs. Temp.-Greedy & $+7.49\%$ & $2.76\%$ & 25 / 0 / 0 & $<0.001$ & $<0.001$ \\
+ASWM+OR vs. LLM (Euclidean) & $+8.22\%$ & $2.93\%$ & 24 / 0 / 1 & $<0.001$ & $<0.001$ \\
+ASWM+OR vs. Mono. PyVRP & $-8.14\%$ & $2.31\%$ & 0 / 0 / 25 & $<0.001$ & $<0.001$ \\
 \midrule
-ABSM+PyVRP vs. Mono. PyVRP & $-3.98\%$ & $2.13\%$ & 0 / 0 / 25 & $<0.001$ \\
-ABSM+PyVRP vs. Mono. OR-Tools & $+9.98\%$ & $6.50\%$ & 23 / 0 / 2 & $<0.001$ \\
+ASWM+PyVRP vs. Mono. OR (EqWall) & $+10.32\%$ & $8.09\%$ & 24 / 0 / 1 & $<0.001$ & $<0.001$ \\
+ASWM+PyVRP vs. Mono. OR (EqCPU) & $+4.50\%$ & $5.52\%$ & 19 / 0 / 6 & $<0.001$ & $0.0021$ \\
+ASWM+PyVRP vs. Mono. PyVRP & $-4.54\%$ & $2.90\%$ & 1 / 0 / 24 & $<0.001$ & $<0.001$ \\
 \bottomrule
 \end{tabular}%
 }

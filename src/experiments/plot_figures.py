@@ -1,10 +1,11 @@
 """Generate 300-DPI IEEE publication figures (PNG + PDF) for paper/figures/.
 
 Produces:
-  1. fig_convergence.png / .pdf      - Evolutionary fitness & travel-time convergence curve
-  2. fig_runtime_scaling.png / .pdf  - Wall-clock runtime & solution quality scaling (N=100..1000)
-  3. fig_transfer_ablation.png / .pdf - Asymmetric Cairo-evolved vs. Euclidean-evolved transfer bar chart
-  4. fig_cairo_clusters.png / .pdf   - Spatial cluster & route visualization across Greater Cairo & Giza
+  1. fig_convergence.png / .pdf      - 12-generation pure live evolutionary convergence curve
+  2. fig_runtime_scaling.png / .pdf  - (a) Optimality gap (%) vs. Monolithic PyVRP across n=100..1000
+                                       (b) Multi-thread wall-clock scaling (W in {1, 4, 8, 16}) at n=1000
+  3. fig_transfer_ablation.png / .pdf - Cross-domain Cairo-evolved vs. Euclidean-evolved bar chart
+  4. fig_cairo_clusters.png / .pdf   - Spatial cluster & route map across Greater Cairo (all clusters + exact Nile divider)
 
 Usage:
     python -m src.experiments.plot_figures
@@ -42,9 +43,9 @@ def _configure_ieee_style() -> None:
             "font.family": "serif",
             "font.serif": ["Times New Roman", "DejaVu Serif", "Liberation Serif"],
             "font.size": 9,
-            "axes.titlesize": 10,
+            "axes.titlesize": 9.8,
             "axes.labelsize": 9,
-            "legend.fontsize": 8,
+            "legend.fontsize": 7.6,
             "xtick.labelsize": 8,
             "ytick.labelsize": 8,
             "lines.linewidth": 1.8,
@@ -69,7 +70,7 @@ def _save_fig(fig: plt.Figure, figures_dir: Path, stem: str) -> None:
 
 
 def plot_convergence(processed_dir: Path, figures_dir: Path) -> None:
-    """Plot evolutionary fitness convergence (best & population mean) across generations."""
+    """Plot 12-generation live evolutionary fitness convergence (best & population mean)."""
     hist_path = processed_dir / "evolution_history_cairo_osrm.json"
     if not hist_path.exists():
         logger.warning("Missing %s; skipping convergence figure.", hist_path)
@@ -84,71 +85,144 @@ def plot_convergence(processed_dir: Path, figures_dir: Path) -> None:
     mean_fit = [h["mean_fitness"] / 1000.0 for h in hist]
     worst_fit = [h["worst_fitness"] / 1000.0 for h in hist]
 
-    fig, ax = plt.subplots(figsize=(5.2, 3.2))
-    ax.fill_between(gens, best_fit, worst_fit, color="#4C72B0", alpha=0.14, label="Population Range (Min–Max)")
+    fig, ax = plt.subplots(figsize=(5.3, 3.2))
+    ax.fill_between(gens, best_fit, worst_fit, color="#4C72B0", alpha=0.13, label="Valid Population Range (Min–Max)")
     ax.plot(gens, mean_fit, linestyle="--", marker="s", color="#DD8452", label="Population Mean Fitness")
     ax.plot(gens, best_fit, linestyle="-", marker="o", color="#1F4E79", linewidth=2.2, label="Elite Best Fitness")
 
-    ax.set_title("LLM-Driven Evolutionary Convergence on Greater Cairo–OSRM")
-    ax.set_xlabel("Evolutionary Generation")
+    # Annotate final winner cleanly above the elite curve (never overlapping bottom border)
+    win_gen = int(data["winner"]["generation"])
+    win_val = float(data["winner"]["fitness"]) / 1000.0
+    span = max(worst_fit) - min(best_fit)
+    ax.annotate(
+        f"Winner (Gen {win_gen}): {win_val:.1f}k",
+        xy=(win_gen, win_val),
+        xytext=(max(0.5, win_gen - 3.6), win_val + span * 0.24),
+        arrowprops={"arrowstyle": "->", "color": "#1F4E79", "lw": 1.1},
+        fontsize=7.6,
+        fontweight="bold",
+        color="#1F4E79",
+        bbox={"boxstyle": "round,pad=0.2", "facecolor": "white", "alpha": 0.88, "edgecolor": "#1F4E79", "lw": 0.6},
+    )
+
+    ax.set_title("Pure Live 12-Generation Evolutionary Convergence (Cairo–OSRM)")
+    ax.set_xlabel("Evolutionary Generation ($g$)")
     ax.set_ylabel("Validation Fitness Score ($\\times 10^3$)")
     ax.set_xticks(gens)
+    ax.set_ylim(min(best_fit) - span * 0.08, max(worst_fit) + span * 0.08)
     ax.legend(frameon=True, facecolor="white", framealpha=0.92, loc="upper right")
 
     _save_fig(fig, figures_dir, "fig_convergence")
 
 
-def plot_scaling(df: pd.DataFrame, figures_dir: Path) -> None:
-    """Plot side-by-side Cairo-OSRM runtime scaling & travel-time scaling across N=100..1000."""
+def plot_scaling(df: pd.DataFrame, processed_dir: Path, figures_dir: Path) -> None:
+    """Plot (a) Optimality gap (%) vs. Monolithic PyVRP (EqWall) and (b) Multi-thread scaling at n=1000."""
     df_cairo = df[df["domain"] == "cairo_osrm"]
     scales = sorted(df_cairo["scale"].unique())
 
+    # Reference Monolithic PyVRP (EqWall) mean travel time per scale
+    ref_by_scale = (
+        df_cairo[df_cairo["method_name"] == "Monolithic_PyVRP_HGS"]
+        .groupby("scale")["total_travel_time"]
+        .mean()
+        .to_dict()
+    )
+
     methods = [
-        ("Monolithic_OR-Tools", "Monolithic OR-Tools", "#C44E52", "^", "--"),
-        ("Monolithic_PyVRP_HGS", "Monolithic PyVRP (HGS)", "#8172B3", "P", "--"),
-        ("Random_Partition", "Random + OR-Tools", "#8C8C8C", "x", ":"),
-        ("KMeans_Spatial", "K-Means Spatial", "#DD8452", "s", "-."),
-        ("Temporal_Greedy", "Temporal-Greedy", "#55A868", "D", "-."),
-        ("Ours_LLM_Asymmetric", "Ours (ABSM + OR-Tools)", "#1F4E79", "o", "-"),
-        ("Ours_ABSM_PyVRP", "Ours (ABSM + PyVRP)", "#17BECF", "*", "-"),
+        ("Monolithic_OR-Tools", "Mono. OR-Tools (EqWall)", "#C44E52", "^", "--"),
+        ("Monolithic_OR-Tools_EqualCPU", "Mono. OR-Tools (EqCPU)", "#E377C2", "v", ":"),
+        ("KMeans_Spatial", "K-Means Spatial + OR", "#DD8452", "s", "-."),
+        ("Temporal_Greedy", "Temporal-Greedy + OR", "#55A868", "D", "-."),
+        ("Symmetric_PAM", "Symmetric PAM + OR", "#8172B3", "P", "--"),
+        ("Ours_LLM_Asymmetric", "Ours (ASWM + OR)", "#1F4E79", "o", "-"),
+        ("Ours_ABSM_PyVRP", "Ours (ASWM + PyVRP)", "#17BECF", "*", "-"),
     ]
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(7.4, 3.2))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(7.6, 3.35))
 
     for m_key, label, color, marker, ls in methods:
         sub = df_cairo[df_cairo["method_name"] == m_key]
         if sub.empty:
             continue
         grp = sub.groupby("scale")
-        x = [s for s in scales if s in grp.groups]
-        y_time = [float(grp.get_group(s)["total_travel_time"].mean()) / 1000.0 for s in x]
-        y_rt = [float(grp.get_group(s)["runtime_sec"].mean()) for s in x]
+        x = [s for s in scales if s in grp.groups and s in ref_by_scale]
+        y_gap = [
+            (float(grp.get_group(s)["total_travel_time"].mean()) - ref_by_scale[s]) / ref_by_scale[s] * 100.0
+            for s in x
+        ]
         lw = 2.2 if m_key in ("Ours_LLM_Asymmetric", "Ours_ABSM_PyVRP") else 1.5
+        ax1.plot(x, y_gap, label=label, color=color, marker=marker, linestyle=ls, linewidth=lw)
 
-        ax1.plot(x, y_time, label=label, color=color, marker=marker, linestyle=ls, linewidth=lw)
-        ax2.plot(x, y_rt, label=label, color=color, marker=marker, linestyle=ls, linewidth=lw)
-
-    ax1.set_title("(a) Total Asymmetric Travel Time vs. Scale")
-    ax1.set_xlabel("Number of Customer Orders ($N$)")
-    ax1.set_ylabel("Total Travel Time ($\\times 10^3$ s)")
+    ax1.axhline(0.0, color="#444444", linestyle=":", linewidth=1.1, label="Mono. PyVRP (EqWall, 0%)")
+    ax1.set_title("(a) Gap vs. Monolithic PyVRP (EqWall)")
+    ax1.set_xlabel("Number of Customer Orders ($n$)")
+    ax1.set_ylabel("Travel-Time Gap vs. PyVRP (%)")
     ax1.set_xticks(scales)
+    ax1.set_ylim(-1.5, 34.5)
+    ax1.legend(loc="upper left", fontsize=6.2, ncol=2, frameon=True, facecolor="white", framealpha=0.92, columnspacing=0.8)
 
-    ax2.set_title("(b) Wall-Clock Solver Runtime vs. Scale")
-    ax2.set_xlabel("Number of Customer Orders ($N$)")
-    ax2.set_ylabel("Wall-Clock Runtime (s)")
-    ax2.set_xticks(scales)
+    # Panel (b): Multi-thread parallel scaling at n=1000 from ablation_results.json (fallback to wall-clock curve)
+    ab_path = processed_dir / "ablation_results.json"
+    plotted_threads = False
+    if ab_path.exists():
+        ab_data = json.loads(ab_path.read_text(encoding="utf-8"))
+        thr_recs = ab_data.get("thread_scaling", [])
+        if thr_recs:
+            df_thr = pd.DataFrame(thr_recs)
+            threads = sorted(df_thr["threads"].unique())
+            for b_key, label, color, marker in [
+                ("ortools", "Ours (ASWM + OR-Tools)", "#1F4E79", "o"),
+                ("pyvrp", "Ours (ASWM + PyVRP)", "#17BECF", "*"),
+            ]:
+                sub_b = df_thr[df_thr["backend"] == b_key].groupby("threads")["runtime_sec"].mean()
+                ys = [float(sub_b.loc[w]) for w in threads if w in sub_b.index]
+                ax2.plot(threads, ys, label=label, color=color, marker=marker, linewidth=2.1)
+                for w_val, y_val in zip(threads, ys):
+                    offset = 1.35 if b_key == "ortools" else -2.15
+                    ax2.annotate(
+                        f"{y_val:.1f}s",
+                        xy=(w_val, y_val),
+                        xytext=(w_val + (0.45 if w_val == 1 else 0.0), max(0.3, y_val + offset)),
+                        ha="center",
+                        fontsize=6.8,
+                        color=color,
+                        fontweight="bold",
+                    )
 
-    handles, labels = ax1.get_legend_handles_labels()
-    fig.legend(
-        handles,
-        labels,
-        loc="lower center",
-        ncol=4,
-        bbox_to_anchor=(0.5, -0.17),
-        frameon=True,
-        facecolor="white",
-        fontsize=7.6,
-    )
+            mono_pv_1000 = float(
+                df_cairo[(df_cairo["scale"] == 1000) & (df_cairo["method_name"] == "Monolithic_PyVRP_HGS")][
+                    "runtime_sec"
+                ].mean()
+            )
+            ax2.axhline(
+                mono_pv_1000,
+                color="#8172B3",
+                linestyle="--",
+                linewidth=1.4,
+                label=f"Mono. PyVRP (1 thread, {mono_pv_1000:.1f}s)",
+            )
+            ax2.set_title("(b) Parallel Wall-Clock Scaling at $n=1{,}000$")
+            ax2.set_xlabel("Parallel Worker Threads ($W$)")
+            ax2.set_ylabel("Wall-Clock Runtime (s)")
+            ax2.set_xticks(threads)
+            ax2.set_ylim(0, max(df_thr["runtime_sec"].max() * 1.12, 26.0))
+            ax2.legend(loc="upper right", fontsize=6.8, frameon=True, facecolor="white", framealpha=0.92)
+            plotted_threads = True
+
+    if not plotted_threads:
+        for m_key, label, color, marker, ls in methods:
+            sub = df_cairo[df_cairo["method_name"] == m_key]
+            if sub.empty:
+                continue
+            grp = sub.groupby("scale")
+            x = [s for s in scales if s in grp.groups]
+            y_rt = [float(grp.get_group(s)["runtime_sec"].mean()) for s in x]
+            ax2.plot(x, y_rt, label=label, color=color, marker=marker, linestyle=ls, linewidth=1.6)
+        ax2.set_title("(b) Wall-Clock Solver Runtime vs. Scale")
+        ax2.set_xlabel("Number of Customer Orders ($n$)")
+        ax2.set_ylabel("Wall-Clock Runtime (s)")
+        ax2.set_xticks(scales)
+
     fig.tight_layout()
     _save_fig(fig, figures_dir, "fig_runtime_scaling")
 
@@ -183,7 +257,7 @@ def plot_transfer_ablation(df: pd.DataFrame, figures_dir: Path) -> None:
         x - width / 2,
         euc_vals,
         width,
-        label="Evolved on Euclidean $(X, Y)$",
+        label="Evolved on SINTEF Euclidean",
         color="#DD8452",
         edgecolor="black",
         linewidth=0.6,
@@ -213,7 +287,7 @@ def plot_transfer_ablation(df: pd.DataFrame, figures_dir: Path) -> None:
         )
 
     ax.set_title("Cross-Domain Transfer Ablation on Cairo–OSRM Instances")
-    ax.set_xlabel("Instance Scale ($N$ Customer Orders)")
+    ax.set_xlabel("Instance Scale ($n$ Customer Orders)")
     ax.set_ylabel("Mean Total Travel Time ($\\times 10^3$ s)")
     ax.set_xticks(x)
     ax.set_xticklabels([str(s) for s in valid_scales])
@@ -237,21 +311,27 @@ def plot_cairo_spatial_clusters(processed_dir: Path, figures_dir: Path) -> None:
     clusters: list[list[int]] = viz["clusters"]
     routes: list[list[int]] = viz["routes"]
 
-    fig, ax = plt.subplots(figsize=(5.6, 4.2))
-    palette = sns.color_palette("tab10", n_colors=max(10, len(clusters)))
+    fig, ax = plt.subplots(figsize=(5.8, 4.35))
+    palette_name = "tab10" if len(clusters) <= 10 else "tab20"
+    palette = sns.color_palette(palette_name, n_colors=max(10, len(clusters)))
 
-    # Approximate Nile River north-south spine divider for geographic orientation
+    # Exact model Nile longitude divider (lon = 31.2240 E) matching Section III
     lat_min, lat_max = float(np.min(coords[:, 0])) - 0.015, float(np.max(coords[:, 0])) + 0.015
-    nile_lats = np.linspace(lat_min, lat_max, 50)
-    nile_lons = NILE_LONGITUDE_DIVIDER + 0.008 * np.sin((nile_lats - 30.0) * 18.0)
-    ax.plot(nile_lons, nile_lats, color="#6BAED6", linewidth=3.2, alpha=0.55, label="Nile River Corridor")
+    ax.axvline(
+        NILE_LONGITUDE_DIVIDER,
+        color="#2B8CBE",
+        linestyle="--",
+        linewidth=2.2,
+        alpha=0.75,
+        label=f"Nile Divider ({NILE_LONGITUDE_DIVIDER:.4f}°E)",
+    )
 
     # Draw subtle directed routes inside clusters
-    for r_idx, route in enumerate(routes):
+    for route in routes:
         pts = coords[route]
-        ax.plot(pts[:, 1], pts[:, 0], color="#444444", alpha=0.22, linewidth=0.8, zorder=2)
+        ax.plot(pts[:, 1], pts[:, 0], color="#444444", alpha=0.20, linewidth=0.75, zorder=2)
 
-    # Scatter customers colored by evolved asymmetric cluster
+    # Scatter ALL customers colored by evolved asymmetric cluster (include EVERY cluster in legend)
     for c_idx, cluster in enumerate(clusters):
         c_pts = coords[cluster]
         ax.scatter(
@@ -263,14 +343,14 @@ def plot_cairo_spatial_clusters(processed_dir: Path, figures_dir: Path) -> None:
             linewidth=0.35,
             alpha=0.92,
             zorder=3,
-            label=f"Cluster {c_idx + 1} (n={len(cluster)})" if c_idx < 6 else None,
+            label=f"C{c_idx + 1} (n={len(cluster)})",
         )
 
     # Highlight central logistics depot
     ax.scatter(
         [coords[0, 1]],
         [coords[0, 0]],
-        s=110,
+        s=115,
         marker="*",
         color="#D62728",
         edgecolor="black",
@@ -279,23 +359,22 @@ def plot_cairo_spatial_clusters(processed_dir: Path, figures_dir: Path) -> None:
         label="Central Depot",
     )
 
-    # Annotate key Greater Cairo landmarks
     landmarks = [
         ("6th of October", 30.943, 29.972),
-        ("Mohandessin / Dokki", 31.195, 30.068),
-        ("Downtown", 31.240, 30.046),
+        ("Mohandessin / Dokki", 31.185, 30.072),
+        ("Downtown", 31.252, 30.046),
         ("Nasr City", 31.366, 30.062),
-        ("Maadi", 31.262, 29.950),
+        ("Maadi", 31.262, 29.946),
         ("New Cairo / Ring Rd", 31.425, 30.018),
     ]
     for name, lon, lat in landmarks:
         ax.annotate(
             name,
             xy=(lon, lat),
-            fontsize=7,
+            fontsize=6.8,
             fontweight="bold",
             color="#222222",
-            bbox={"boxstyle": "round,pad=0.18", "facecolor": "white", "alpha": 0.72, "edgecolor": "none"},
+            bbox={"boxstyle": "round,pad=0.18", "facecolor": "white", "alpha": 0.78, "edgecolor": "none"},
             ha="center",
         )
 
@@ -307,7 +386,8 @@ def plot_cairo_spatial_clusters(processed_dir: Path, figures_dir: Path) -> None:
     )
     ax.set_xlabel("Longitude ($^\\circ$E)")
     ax.set_ylabel("Latitude ($^\\circ$N)")
-    ax.legend(loc="lower left", fontsize=7, ncol=2, frameon=True, facecolor="white", framealpha=0.9)
+    ax.set_ylim(lat_min - 0.018, lat_max)
+    ax.legend(loc="lower left", fontsize=6.5, ncol=2, frameon=True, facecolor="white", framealpha=0.92)
 
     _save_fig(fig, figures_dir, "fig_cairo_clusters")
 
@@ -330,7 +410,7 @@ def main() -> None:
         df = pd.DataFrame(json.load(handle)["records"])
 
     plot_convergence(processed_dir, figures_dir)
-    plot_scaling(df, figures_dir)
+    plot_scaling(df, processed_dir, figures_dir)
     plot_transfer_ablation(df, figures_dir)
     plot_cairo_spatial_clusters(processed_dir, figures_dir)
     logger.info("All 300-DPI IEEE figures generated in %s", figures_dir)

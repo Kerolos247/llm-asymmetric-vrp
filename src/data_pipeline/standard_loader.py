@@ -239,29 +239,69 @@ def generate_gehring_homberger_instance(
     return instance
 
 
+CANONICAL_SINTEF_TEST_BY_SCALE: dict[int, tuple[str, ...]] = {
+    100: ("C101", "R101", "R102", "RC101", "RC102"),
+    200: ("C1_2_1", "R1_2_1", "R1_2_2", "RC1_2_1", "RC1_2_2"),
+    400: ("C1_4_1", "R1_4_1", "R1_4_2", "RC1_4_1", "RC1_4_2"),
+    600: ("C1_6_1", "R1_6_1", "R1_6_2", "RC1_6_1", "RC1_6_2"),
+    1000: ("C1_10_1", "R1_10_1", "R1_10_2", "RC1_10_1", "RC1_10_2"),
+}
+
+CANONICAL_SINTEF_VAL_BY_SCALE: dict[int, tuple[str, ...]] = {
+    100: ("RC105",),
+    200: ("RC1_2_5",),
+    400: ("RC1_4_5",),
+}
+
+
 def load_or_generate_standard_suite(
     scales: Sequence[int] = (100, 200, 400, 600, 1000),
-    instances_per_scale: int = 2,
+    instances_per_scale: int = 5,
     families: Sequence[str] = ("RC1", "R1", "C1"),
     seed: int = 42,
     save_dir: Path | None = None,
 ) -> list[VRPInstance]:
-    """Load cached Solomon/GH .txt benchmarks or generate them automatically."""
+    """Load canonical SINTEF Solomon/Gehring-Homberger .txt benchmarks from save_dir.
+
+    Falls back to synthetic Solomon/GH-style generation ONLY if canonical .txt
+    files are absent in save_dir.
+    """
     if save_dir is None:
         dirs = ensure_project_directories(load_settings())
         save_dir = dirs["benchmarks_dir"]
     save_dir.mkdir(parents=True, exist_ok=True)
 
+    is_val_dir = "val" in save_dir.name.lower()
+    canonical_map = CANONICAL_SINTEF_VAL_BY_SCALE if is_val_dir else CANONICAL_SINTEF_TEST_BY_SCALE
+
     suite: list[VRPInstance] = []
     for n_cust in scales:
+        canonical_names = canonical_map.get(int(n_cust), ())
+        loaded_for_scale: list[VRPInstance] = []
+        for stem in canonical_names[:instances_per_scale]:
+            txt_path = save_dir / f"{stem}.txt"
+            if txt_path.exists():
+                inst = parse_solomon_file(txt_path)
+                fam = "RC1" if stem.upper().startswith("RC") else ("C1" if stem.upper().startswith("C") else "R1")
+                inst.metadata["family"] = fam
+                inst.metadata["scale"] = n_cust
+                inst.metadata["benchmark_origin"] = "sintef_canonical"
+                loaded_for_scale.append(inst)
+
+        if len(loaded_for_scale) == instances_per_scale:
+            suite.extend(loaded_for_scale)
+            continue
+
+        # Fallback to synthetic generation if canonical files were not downloaded
         for idx in range(1, instances_per_scale + 1):
             family = families[(idx - 1) % len(families)]
-            instance_id = f"GH_{family.upper()}_{n_cust}_{idx:02d}"
+            instance_id = f"SYN_GH_{family.upper()}_{n_cust}_{idx:02d}"
             txt_path = save_dir / f"{instance_id}.txt"
             if txt_path.exists():
                 inst = parse_solomon_file(txt_path)
                 inst.metadata["family"] = family.upper()
                 inst.metadata["scale"] = n_cust
+                inst.metadata["benchmark_origin"] = "synthetic_gh_style"
                 suite.append(inst)
             else:
                 inst = generate_gehring_homberger_instance(
@@ -271,6 +311,7 @@ def load_or_generate_standard_suite(
                     seed=seed,
                     save_dir=save_dir,
                 )
+                inst.metadata["benchmark_origin"] = "synthetic_gh_style"
                 suite.append(inst)
-    logger.info("Loaded/generated %d standard Euclidean CVRPTW instances.", len(suite))
+    logger.info("Loaded %d standard Euclidean CVRPTW instances from %s.", len(suite), save_dir)
     return suite

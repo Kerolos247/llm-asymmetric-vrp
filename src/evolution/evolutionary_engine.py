@@ -13,7 +13,7 @@ from typing import Any
 import numpy as np
 
 from src.data_pipeline.instance_schema import VRPInstance, ensure_project_directories, load_settings
-from src.evolution.llm_client import LLMClient
+from src.evolution.llm_client import LLM_API_ERROR_PREFIX, LLMClient
 from src.evolution.prompts import (
     build_crossover_prompt,
     build_mutation_prompt,
@@ -82,11 +82,17 @@ class EvolutionaryEngine:
         mock_evolution: bool = False,
         population_size: int | None = None,
         generations: int | None = None,
+        history_output_path: Path | None = None,
     ) -> None:
         self.settings = settings if settings is not None else load_settings()
         self.dirs = ensure_project_directories(self.settings)
         self.validation_instances = validation_instances
         self.domain = domain
+        self.history_output_path: Path = (
+            Path(history_output_path)
+            if history_output_path is not None
+            else self.dirs["processed_dir"] / f"evolution_history_{self.domain}.json"
+        )
 
         evo_cfg = self.settings.get("evolution", {})
         solver_cfg = self.settings.get("solver", {})
@@ -118,6 +124,14 @@ class EvolutionaryEngine:
         if ind.is_valid and np.isfinite(ind.fitness):
             return ind
 
+        if ind.name.startswith(LLM_API_ERROR_PREFIX) or not ind.code.strip():
+            ind.is_valid = False
+            ind.fitness = 1e12
+            ind.error_message = (
+                f"LLM API generation failed: {self.llm_client.last_error_message or 'empty response'}"
+            )
+            return ind
+
         fitnesses: list[float] = []
         travel_times: list[float] = []
         vehicles: list[float] = []
@@ -135,9 +149,9 @@ class EvolutionaryEngine:
             "nile_crossings_per_route": [],
         }
 
-        for idx, inst in enumerate(self.validation_instances):
-            # Enforce subprocess isolation on first instance to guard against infinite loops,
-            # then fast in-process AST-validated execution on remaining instances in the same batch.
+        for inst in self.validation_instances:
+            # Enforce OS-level subprocess isolation and determinism verification across
+            # every validation instance/scale (not only the smallest instance).
             sb_res = execute_heuristic_in_sandbox(
                 code=ind.code,
                 num_nodes=inst.num_nodes,
@@ -147,8 +161,8 @@ class EvolutionaryEngine:
                 service_times=inst.service_times,
                 travel_time_matrix=inst.travel_time_matrix,
                 timeout_sec=self.sandbox_timeout_sec,
-                check_determinism=(idx == 0),
-                isolate_process=(idx == 0),
+                check_determinism=True,
+                isolate_process=True,
             )
             if not sb_res.success or sb_res.clusters is None or not sb_res.is_deterministic:
                 ind.is_valid = False
@@ -246,7 +260,13 @@ class EvolutionaryEngine:
             # Evaluate all individuals (with one automatic AST/sandbox repair retry in live LLM mode)
             for idx, ind in enumerate(population):
                 self.evaluate_individual(ind)
-                if not ind.is_valid and not self.llm_client.mock_mode and ind.operator != "seed":
+                if (
+                    not ind.is_valid
+                    and not self.llm_client.mock_mode
+                    and ind.operator != "seed"
+                    and not ind.name.startswith(LLM_API_ERROR_PREFIX)
+                    and ind.code.strip()
+                ):
                     repair_prompt = (
                         f"Your previous candidate `{ind.name}` failed validation with error:\n"
                         f"{ind.error_message}\n\n"
@@ -402,8 +422,9 @@ class EvolutionaryEngine:
             best_overall.mean_travel_time,
         )
 
-        # Save convergence history JSON
-        history_path = self.dirs["processed_dir"] / f"evolution_history_{self.domain}.json"
+        # Save convergence history JSON to configured output path
+        history_path = self.history_output_path
+        history_path.parent.mkdir(parents=True, exist_ok=True)
         with history_path.open("w", encoding="utf-8") as handle:
             json.dump(
                 {
@@ -412,6 +433,7 @@ class EvolutionaryEngine:
                     "llm_primary_model": self.llm_client.model,
                     "llm_fallback_model": self.llm_client.fallback_model,
                     "llm_model_usage": self.llm_client.model_usage_counts,
+                    "llm_api_error_count": self.llm_client.api_error_count,
                     "population_size": self.population_size,
                     "generations": self.generations,
                     "total_wall_sec": round(total_wall, 3),

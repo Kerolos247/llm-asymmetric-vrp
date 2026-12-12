@@ -10,6 +10,25 @@ from src.data_pipeline.instance_schema import VRPInstance, VRPSolution
 from src.data_pipeline.cairo_osrm_generator import NILE_LONGITUDE_DIVIDER
 
 
+def compute_global_vehicle_fixed_cost(
+    instance: VRPInstance,
+    time_scale: int = 1000,
+    min_fixed_cost_unscaled: float = 15.0,
+) -> int:
+    """Compute a consistent global per-vehicle fixed cost from the full instance.
+
+    Using the full-instance mean depot round-trip leg guarantees that monolithic
+    and decomposed sub-solvers (both OR-Tools and PyVRP) optimize the exact same
+    objective function rather than cluster-dependent fixed costs.
+    """
+    t_mat = instance.travel_time_matrix
+    min_scaled = int(round(min_fixed_cost_unscaled * time_scale))
+    if instance.num_nodes <= 1:
+        return min_scaled
+    mean_depot_leg = float(np.mean(t_mat[0, 1:] + t_mat[1:, 0])) * 0.5
+    return int(max(min_scaled, round(mean_depot_leg * 0.08 * time_scale)))
+
+
 def validate_partition(clusters: Any, num_nodes: int) -> tuple[bool, str]:
     """Verify that clusters form an exact disjoint partition of customer IDs 1..num_nodes-1."""
     if not isinstance(clusters, (list, tuple)):
@@ -95,7 +114,16 @@ def evaluate_solution(
         cleaned_routes.append(route)
 
         route_load = 0
-        current_time = float(tw[0, 0])
+        # Initialize each vehicle's optimal depot departure time to align with its
+        # first customer's ready time (matching OR-Tools fix_start_cumul_to_zero=False
+        # and PyVRP flexible depot departure) so afternoon routes do not accumulate
+        # spurious pre-dispatch waiting time.
+        first_cust = cust_seq[0]
+        opt_depart = max(
+            float(tw[0, 0]),
+            min(horizon, float(tw[first_cust, 0]) - float(t_mat[0, first_cust])),
+        )
+        current_time = opt_depart
         route_wait = 0.0
         route_min_slack = float("inf")
 
@@ -178,13 +206,14 @@ def evaluate_solution(
     objective_score = (
         total_travel_time
         + runtime_penalty_alpha * solver_runtime_sec
-        + drop_node_penalty * (len(dropped_nodes) + duplicate_count)
+        + drop_node_penalty * (len(dropped_nodes) + duplicate_count + capacity_violation_count)
         + tw_violation_penalty_weight * tw_violation_total
-        + drop_node_penalty * capacity_violation_count
     )
 
     diagnostics: dict[str, Any] = {
         "duplicate_visits": duplicate_count,
+        "capacity_violation_count": capacity_violation_count,
+        "tw_violation_total": round(tw_violation_total, 3),
         "dropped_rate": len(dropped_nodes) / max(1, instance.num_customers),
         "tw_violation_rate": tw_violation_count / max(1, instance.num_customers),
         "avg_return_leg_asymmetry": (

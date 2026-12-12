@@ -19,10 +19,15 @@ from pyvrp import Client, Depot, Location, ProblemData, VehicleType
 from pyvrp.stop import MaxRuntime
 
 from src.data_pipeline.instance_schema import VRPInstance, VRPSolution
-from src.solver.evaluator import evaluate_solution, validate_partition
+from src.solver.evaluator import (
+    compute_global_vehicle_fixed_cost,
+    evaluate_solution,
+    validate_partition,
+)
 
-# Integer scaling factor matching OR-Tools (0.01 precision, int64 safe)
-TIME_SCALE: int = 100
+# Integer scaling factor matching OR-Tools (0.001 precision, int64/PenaltyManager safe,
+# paired with conservative ceil/floor rounding for guaranteed float64 feasibility)
+TIME_SCALE: int = 1000
 
 
 def solve_single_subproblem_pyvrp(
@@ -52,10 +57,13 @@ def solve_single_subproblem_pyvrp(
     sub_tw = instance.time_windows[idx_arr]
     sub_service = instance.service_times[idx_arr]
 
-    scaled_travel = np.rint(sub_time * TIME_SCALE).astype(np.int64)
+    # Conservative rounding matching OR-Tools: ceil durations/service/ready, floor due
+    scaled_travel = np.ceil(sub_time * TIME_SCALE - 1e-9).astype(np.int64)
     np.fill_diagonal(scaled_travel, 0)
-    scaled_service = np.rint(sub_service * TIME_SCALE).astype(np.int64)
-    scaled_tw = np.rint(sub_tw * TIME_SCALE).astype(np.int64)
+    scaled_service = np.ceil(sub_service * TIME_SCALE - 1e-9).astype(np.int64)
+    scaled_tw = np.empty_like(sub_tw, dtype=np.int64)
+    scaled_tw[:, 0] = np.ceil(sub_tw[:, 0] * TIME_SCALE - 1e-9).astype(np.int64)
+    scaled_tw[:, 1] = np.floor(sub_tw[:, 1] * TIME_SCALE + 1e-9).astype(np.int64)
     horizon_int = int(scaled_tw[0, 1])
 
     # Integer coordinates for PyVRP Location metadata (routing costs come solely from scaled_travel)
@@ -84,9 +92,13 @@ def solve_single_subproblem_pyvrp(
         for i in range(1, sub_n)
     ]
 
-    # Subtle fixed cost matching OR-Tools convention (~0.08 * mean depot round trip)
-    mean_depot_leg = float(np.mean(sub_time[0, 1:] + sub_time[1:, 0])) * 0.5
-    scaled_fixed = int(max(1500, round(mean_depot_leg * 0.08 * TIME_SCALE)))
+    # Global per-vehicle fixed cost computed from the full instance (matching OR-Tools)
+    # so monolithic and decomposed runs optimize the exact same objective function.
+    scaled_fixed = compute_global_vehicle_fixed_cost(
+        instance=instance,
+        time_scale=TIME_SCALE,
+        min_fixed_cost_unscaled=15.0,
+    )
 
     vehicle_types = [
         VehicleType(

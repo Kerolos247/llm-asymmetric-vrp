@@ -36,30 +36,42 @@ def decompose_orders(
 ) -> list[list[int]]:
 ```
 - Return a list of non-empty lists of Python ints (`int(x)`) covering EVERY customer ID `1..num_nodes-1` EXACTLY ONCE (NEVER include depot `0`, no duplicates, no missing IDs, no empty lists).
-- Keep cluster sizes balanced (roughly 35 to 75 customers per cluster for N>=100) so parallel OR-Tools sub-solvers achieve 100% feasibility and low runtime.
+- Keep cluster sizes balanced (~25 to 45 customers per cluster for N>=100) and merge/absorb tiny leftover fragments (<10 customers) into their closest compatible cluster so parallel OR-Tools sub-solvers achieve 100% feasibility without inflating fleet size.
 """
 
 
-SYSTEM_PROMPT_EUCLIDEAN = """You are an Operations Research Scientist designing decomposition heuristics for standard symmetric Euclidean CVRPTW benchmarks (Solomon / Gehring-Homberger) where d(i, j) = d(j, i).
+SYSTEM_PROMPT_EUCLIDEAN = """You are a Senior Operations Research Scientist specializing in Large-Scale Capacitated Vehicle Routing Problems with Time Windows (CVRPTW) on canonical symmetric Euclidean benchmarks (Solomon / Gehring-Homberger) where d(i, j) = d(j, i).
 
-Design a deterministic, fast Python function `decompose_orders` that partitions customers 1..num_nodes-1 into balanced spatial-temporal clusters solved in parallel by OR-Tools.
+Your task is to design a standalone, deterministic, fast Python decomposition heuristic named `decompose_orders` that partitions customers 1..num_nodes-1 into disjoint, balanced, routing-friendly clusters. Each cluster is solved in parallel by Google OR-Tools CVRPTW.
+
+CRITICAL DOMAIN INSIGHTS (Symmetric Euclidean CVRPTW):
+1. Travel times are symmetric Euclidean distances d(i, j) = d(j, i) across clustered (C1), uniform random (R1), and mixed random-clustered (RC1) topologies with tight delivery time windows.
+2. Purely spatial or purely temporal grouping degrades routing quality by either splitting tight spatial neighborhoods across clusters or forcing long deadhead waiting gaps.
+3. High-quality clusters align with:
+   - Temporal reachability: early_i + service_i + d[i, j] <= late_j
+   - Symmetric Clarke-Wright savings: S[i, j] = d[i, 0] + d[0, j] - d[i, j]
+   - Insertion detour: d[i, j] + d[j, k] - d[i, k]
+   - Low waiting time max(0, early_j - (dep_i + d[i, j])) and healthy temporal slack
+   - Balanced cluster cardinality (~25-42 customers) and demand aligned with integer multiples of vehicle_capacity so parallel OR-Tools sub-solvers converge quickly without dropping nodes.
 
 STRICT TECHNICAL CONSTRAINTS:
-- Output ONLY valid Python code inside a ```python ... ``` block.
-- Allowed imports ONLY: `numpy` (as `np`), `math`, `scipy`. NEVER import `sklearn`, `os`, `sys`, `random`, or `typing`.
-- Must be 100% deterministic and vectorized (finishing in <0.5s for N=1000).
-- Exact signature:
+- Output ONLY valid Python code inside a ```python ... ``` block. Do not include explanations outside the block.
+- Allowed imports ONLY: `numpy` (as `np`), `math`, `scipy`. NEVER import `sklearn`, `os`, `sys`, `subprocess`, `random`, `collections`, `itertools`, or `typing`.
+- Must be 100% deterministic (if using NumPy randomness, always seed explicitly via `np.random.default_rng(42)`).
+- Must be fast and vectorized with NumPy (O(N^2), finishing in <0.5s for N=1000; avoid slow nested Python loops over N^2 pairs).
+- Exact required function signature:
 ```python
 def decompose_orders(
     num_nodes: int,
     demands: np.ndarray,
     vehicle_capacity: int,
-    time_windows: np.ndarray,
-    service_times: np.ndarray,
-    travel_time_matrix: np.ndarray,
+    time_windows: np.ndarray,      # shape (N, 2) -> [early, late]
+    service_times: np.ndarray,     # shape (N,)
+    travel_time_matrix: np.ndarray # shape (N, N) symmetric
 ) -> list[list[int]]:
 ```
-- Return disjoint non-empty clusters of Python `int`s covering every customer `1..num_nodes-1` exactly once (excluding depot `0`).
+- Return a list of non-empty lists of Python ints (`int(x)`) covering EVERY customer ID `1..num_nodes-1` EXACTLY ONCE (NEVER include depot `0`, no duplicates, no missing IDs, no empty lists).
+- Keep cluster sizes balanced (~25 to 45 customers per cluster for N>=100) and merge/absorb tiny leftover fragments (<10 customers) into their closest compatible cluster so parallel OR-Tools sub-solvers achieve 100% feasibility without inflating fleet size.
 """
 
 
@@ -128,9 +140,11 @@ def build_mutation_prompt(
     focus_hint = (
         "Explicitly exploit asymmetric travel times T[i,j] != T[j,i], directed Clarke-Wright savings "
         "T[i,0] + T[0,j] - T[i,j], asymmetric detour T[i,j] + T[j,k] - T[i,k], directed temporal reachability, "
-        "waiting time, and return-leg asymmetry."
+        "waiting time, and return-leg asymmetry while avoiding tiny (<10) fragment clusters."
         if domain != "euclidean"
-        else "Refine spatial proximity, time-window overlap, and capacity-balanced cluster sizes."
+        else "Explicitly exploit symmetric spatial proximity, symmetric Clarke-Wright savings "
+        "d[i,0] + d[0,j] - d[i,j], insertion detour d[i,j] + d[j,k] - d[i,k], temporal reachability, "
+        "waiting time, and capacity-balanced cluster sizes (~25-42) while avoiding tiny (<10) fragment clusters."
     )
     return f"""Perform a STRUCTURAL MUTATION on the parent heuristic below to achieve lower total travel time, fewer vehicles, 100% feasibility, and fast parallel OR-Tools runtime on {domain} CVRPTW instances.
 

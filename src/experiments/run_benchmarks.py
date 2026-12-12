@@ -33,8 +33,10 @@ from src.data_pipeline.instance_schema import (
 from src.data_pipeline.standard_loader import load_or_generate_standard_suite
 from src.evolution.sandbox import load_heuristic_callable
 from src.solver.baseline_heuristics import (
+    get_generation_zero_seeds,
     kmeans_spatial_decompose,
     random_partition,
+    symmetric_pam_decompose,
     temporal_greedy_decompose,
 )
 from src.solver.ortools_subsolver import solve_decomposed, solve_monolithic
@@ -57,26 +59,51 @@ def _load_artifact_callable(artifact_path: Path) -> Callable[..., list[list[int]
     return load_heuristic_callable(code)
 
 
+def _load_best_gen0_seed(processed_dir: Path) -> tuple[str, Callable[..., list[list[int]]]]:
+    """Select the highest-fitness Generation-0 seed from Cairo evolution history."""
+    seeds = dict(get_generation_zero_seeds())
+    best_name = "seed_temporal_greedy"
+    hist_path = processed_dir / "evolution_history_cairo_osrm.json"
+    if hist_path.exists():
+        try:
+            data = json.loads(hist_path.read_text(encoding="utf-8"))
+            gen0_inds = data.get("history", [{}])[0].get("individuals", [])
+            seed_inds = [
+                ind for ind in gen0_inds
+                if ind.get("operator") == "seed" and ind.get("is_valid") and ind.get("name") in seeds
+            ]
+            if seed_inds:
+                seed_inds.sort(key=lambda x: float(x.get("fitness", 1e12)))
+                best_name = str(seed_inds[0]["name"])
+        except Exception as exc:
+            logger.warning("Could not parse Gen-0 seed ranking from %s (%s); defaulting to %s.", hist_path, exc, best_name)
+    return best_name, load_heuristic_callable(seeds[best_name])
+
+
 def _evaluate_method_on_instance(
     instance: VRPInstance,
     method_name: str,
     heuristic_fn: Callable[..., list[list[int]]] | None,
     backend: str,
     mono_limit: float,
-    sub_limit: float,
     max_workers: int,
     seed: int,
     settings: dict[str, Any],
+    equal_cpu_monolithic: bool = False,
 ) -> VRPSolution:
     if heuristic_fn is None:
+        budget = mono_limit * max_workers if equal_cpu_monolithic else mono_limit
         if backend == "pyvrp":
-            return solve_monolithic_pyvrp(
+            sol = solve_monolithic_pyvrp(
                 instance=instance,
-                time_limit_sec=mono_limit,
+                time_limit_sec=budget,
                 seed=seed,
                 settings=settings,
             )
-        return solve_monolithic(instance=instance, time_limit_sec=mono_limit, settings=settings)
+        else:
+            sol = solve_monolithic(instance=instance, time_limit_sec=budget, settings=settings)
+        sol.method_name = method_name
+        return sol
 
     t0 = time.perf_counter()
     clusters = heuristic_fn(
@@ -88,12 +115,19 @@ def _evaluate_method_on_instance(
         instance.travel_time_matrix.copy(),
     )
     decomp_time = time.perf_counter() - t0
+    num_clusters = max(1, len(clusters))
+    # Fair equal-compute per-cluster budget:
+    # Given wall-clock budget T_wall across W threads and M clusters, allocate
+    # t_sub = max(0.1, ((T_wall - t_decomp) * W) / M) so total CPU-seconds <= W * T_wall
+    # and heuristics producing more clusters never receive extra compute.
+    fair_sub_limit = max(0.1, ((mono_limit - decomp_time) * max_workers) / num_clusters)
+
     if backend == "pyvrp":
         return solve_decomposed_pyvrp(
             instance=instance,
             clusters=clusters,
             method_name=method_name,
-            time_limit_per_cluster=sub_limit,
+            time_limit_per_cluster=fair_sub_limit,
             max_workers=max_workers,
             decomposition_runtime_sec=decomp_time,
             seed=seed,
@@ -103,7 +137,7 @@ def _evaluate_method_on_instance(
         instance=instance,
         clusters=clusters,
         method_name=method_name,
-        time_limit_per_cluster=sub_limit,
+        time_limit_per_cluster=fair_sub_limit,
         max_workers=max_workers,
         decomposition_runtime_sec=decomp_time,
         settings=settings,
@@ -153,9 +187,6 @@ def main() -> None:
     mono_limits: dict[int, float] = {
         int(k): float(v) for k, v in bench_cfg.get("monolithic_time_limit_by_scale", {}).items()
     }
-    sub_limits: dict[int, float] = {
-        int(k): float(v) for k, v in bench_cfg.get("subproblem_time_limit_by_scale", {}).items()
-    }
 
     cairo_heuristic_fn = _load_artifact_callable(
         dirs["evolved_artifacts_dir"] / "best_cairo_heuristic.py"
@@ -164,18 +195,25 @@ def main() -> None:
     euc_heuristic_fn = (
         _load_artifact_callable(euc_artifact_path) if euc_artifact_path.exists() else None
     )
+    best_gen0_name, best_gen0_fn = _load_best_gen0_seed(dirs["processed_dir"])
+    logger.info("Best Gen-0 seed selected for held-out test comparison: %s", best_gen0_name)
 
-    methods: list[tuple[str, Callable[..., list[list[int]]] | None, str]] = [
-        ("Monolithic_OR-Tools", None, "ortools"),
-        ("Monolithic_PyVRP_HGS", None, "pyvrp"),
-        ("Random_Partition", random_partition, "ortools"),
-        ("KMeans_Spatial", kmeans_spatial_decompose, "ortools"),
-        ("Temporal_Greedy", temporal_greedy_decompose, "ortools"),
-        ("Ours_LLM_Asymmetric", cairo_heuristic_fn, "ortools"),
-        ("Ours_ABSM_PyVRP", cairo_heuristic_fn, "pyvrp"),
+    # Tuple: (method_name, heuristic_fn_or_None, backend, equal_cpu_monolithic)
+    methods: list[tuple[str, Callable[..., list[list[int]]] | None, str, bool]] = [
+        ("Monolithic_OR-Tools", None, "ortools", False),
+        ("Monolithic_OR-Tools_EqualCPU", None, "ortools", True),
+        ("Monolithic_PyVRP_HGS", None, "pyvrp", False),
+        ("Monolithic_PyVRP_EqualCPU", None, "pyvrp", True),
+        ("Random_Partition", random_partition, "ortools", False),
+        ("KMeans_Spatial", kmeans_spatial_decompose, "ortools", False),
+        ("Symmetric_PAM", symmetric_pam_decompose, "ortools", False),
+        ("Temporal_Greedy", temporal_greedy_decompose, "ortools", False),
+        ("Best_Gen0_Seed", best_gen0_fn, "ortools", False),
+        ("Ours_LLM_Asymmetric", cairo_heuristic_fn, "ortools", False),
+        ("Ours_ABSM_PyVRP", cairo_heuristic_fn, "pyvrp", False),
     ]
     if euc_heuristic_fn is not None:
-        methods.append(("LLM_Euclidean_Transfer", euc_heuristic_fn, "ortools"))
+        methods.append(("LLM_Euclidean_Transfer", euc_heuristic_fn, "ortools", False))
 
     use_live = False if args.no_live_osrm else None
     cairo_suite = load_or_generate_cairo_suite(
@@ -200,26 +238,31 @@ def main() -> None:
         for inst in suite:
             n_cust = inst.num_customers
             mono_limit = mono_limits.get(n_cust, 4.0)
-            sub_limit = sub_limits.get(n_cust, 1.0)
             asym_stats = inst.compute_asymmetry_stats()
 
-            for method_name, fn, backend in methods:
+            for method_name, fn, backend, eq_cpu in methods:
                 sol = _evaluate_method_on_instance(
                     instance=inst,
                     method_name=method_name,
                     heuristic_fn=fn,
                     backend=backend,
                     mono_limit=mono_limit,
-                    sub_limit=sub_limit,
                     max_workers=max_workers,
                     seed=seed,
                     settings=settings,
+                    equal_cpu_monolithic=eq_cpu,
                 )
                 rec = sol.to_summary_dict()
                 rec["domain"] = suite_label
                 rec["scale"] = n_cust
                 rec["matrix_source"] = inst.metadata.get("matrix_source", "unknown")
+                rec["benchmark_origin"] = inst.metadata.get("benchmark_origin", inst.metadata.get("matrix_source", "unknown"))
                 rec["mean_rel_asymmetry"] = round(asym_stats["mean_rel_asymmetry"], 4)
+                rec["wall_budget_sec"] = mono_limit * max_workers if eq_cpu else mono_limit
+                rec["cpu_budget_sec"] = mono_limit * max_workers if (fn is not None or eq_cpu) else mono_limit
+                rec["max_workers"] = max_workers if fn is not None else 1
+                if method_name == "Best_Gen0_Seed":
+                    rec["gen0_seed_name"] = best_gen0_name
                 all_records.append(rec)
 
                 logger.info(

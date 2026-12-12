@@ -1,14 +1,14 @@
 """Auto-exported standalone deterministic CVRPTW decomposition heuristic.
 
 Domain:            euclidean
-Candidate Name:    gem_lite_g11_mut_1_67
-Discovered Gen:    11
+Candidate Name:    gem_lite_g10_mut_1_59
+Discovered Gen:    10
 Operator:          mutation
-Validation Fit:    3197.214
-Mean Travel Time:  2955.647
-Mean Vehicles:     18.75
+Validation Fit:    6341.063
+Mean Travel Time:  6005.950
+Mean Vehicles:     34.00
 Feasibility Rate:  100.0%
-Exported UTC:      2026-12-11T09:27:13Z
+Exported UTC:      2026-12-12T08:05:10Z
 
 Zero-LLM-latency production deployment artifact.
 """
@@ -25,37 +25,31 @@ def decompose_orders(
     service_times: np.ndarray,
     travel_time_matrix: np.ndarray,
 ) -> list[list[int]]:
-    """Optimized CVRPTW Decomposition using well-tuned spatial-temporal features,
-
-    adaptive target sizes, and robust small-cluster absorption.
+    """Optimized CVRPTW decomposition heuristic combining spatial-temporal K-Means seeding,
+    capacity-aware greedy expansion with Clarke-Wright savings, insertion detours, and robust fragment absorption.
     """
     num_customers = num_nodes - 1
     if num_customers <= 0:
         return []
 
-    horizon = float(np.max(time_windows[:, 1])) - float(np.min(time_windows[:, 0]))
-    span = float(np.mean(time_windows[1:, 1] - time_windows[1:, 0]))
-    tightness = span / (horizon + 1e-6)
-
-    target_multiplier = 1.75 if tightness < 0.15 else 2.1
-    target_size = max(18, min(32, int(round(math.sqrt(num_customers) * target_multiplier))))
-    k = max(2, int(math.ceil(num_customers / target_size)))
-    max_cap_cluster = max(vehicle_capacity, int(math.ceil(float(np.sum(demands[1:])) / k * 1.25)))
-
     sym_t = 0.5 * (travel_time_matrix + travel_time_matrix.T)
-    n_land = min(15, num_customers)
+    
+    target_size = max(25, min(42, int(round(math.sqrt(num_customers) * 2.2))))
+    k = max(2, int(math.ceil(num_customers / target_size)))
+
+    n_land = min(12, num_customers)
     landmarks = np.linspace(1, num_customers, n_land, dtype=int)
     spatial_feat = sym_t[1:, landmarks].astype(np.float64)
-    spatial_feat = (spatial_feat - np.mean(spatial_feat, axis=0)) / (np.std(spatial_feat, axis=0) + 1e-6)
+    spatial_std = np.std(spatial_feat, axis=0)
+    spatial_std[spatial_std < 1e-6] = 1.0
+    spatial_feat = (spatial_feat - np.mean(spatial_feat, axis=0)) / spatial_std
 
     tw_mid = 0.5 * (time_windows[1:, 0] + time_windows[1:, 1])
-    tw_norm = ((tw_mid - np.mean(tw_mid)) / (np.std(tw_mid) + 1e-6))[:, None] * 1.45
-
-    tw_slack = time_windows[1:, 1] - time_windows[1:, 0]
-    slack_norm = ((tw_slack - np.mean(tw_slack)) / (np.std(tw_slack) + 1e-6))[:, None] * 1.1
-
-    dem_feat = (demands[1:].astype(np.float64) - np.mean(demands[1:])) / (np.std(demands[1:]) + 1e-6)
-    features = np.hstack([spatial_feat * 1.25, tw_norm, slack_norm, dem_feat[:, None] * 0.38])
+    tw_std = float(np.std(tw_mid))
+    if tw_std < 1e-6:
+        tw_std = 1.0
+    tw_norm = ((tw_mid - np.mean(tw_mid)) / tw_std)[:, None] * 1.5
+    features = np.hstack([spatial_feat, tw_norm])
 
     centroids = np.zeros((k, features.shape[1]), dtype=np.float64)
     centroids[0] = features[int(np.argmax(sym_t[0, 1:]))]
@@ -64,7 +58,7 @@ def decompose_orders(
         centroids[c_idx] = features[int(np.argmax(d2))]
 
     labels = np.zeros(num_customers, dtype=int)
-    for _ in range(12):
+    for _ in range(15):
         dist_sq = np.sum((features[:, None, :] - centroids[None, :, :]) ** 2, axis=-1)
         new_labels = np.argmin(dist_sq, axis=1)
         if np.array_equal(new_labels, labels):
@@ -75,55 +69,157 @@ def decompose_orders(
             if np.any(mask):
                 centroids[c_idx] = np.mean(features[mask], axis=0)
 
+    d_depot = sym_t[0, :]
+    savings = d_depot[:, None] + d_depot[None, :] - sym_t
+    max_saving = float(np.max(np.abs(savings)))
+    if max_saving < 1e-6:
+        max_saving = 1.0
+
+    tw_early = time_windows[:, 0]
+    tw_late = time_windows[:, 1]
+    horizon = float(max(np.max(tw_late), 1.0))
+
+    unassigned = np.ones(num_nodes, dtype=bool)
+    unassigned[0] = False
+
+    clusters: list[list[int]] = []
+    max_cluster_size = int(math.ceil(target_size * 1.35))
+    max_demand_cap = int(2.5 * vehicle_capacity)
+
     buckets: list[list[int]] = [[] for _ in range(k)]
     for i, lbl in enumerate(labels):
         buckets[int(lbl)].append(i + 1)
 
-    max_size = int(math.ceil(target_size * 1.25))
-    clusters: list[list[int]] = []
-
     for bucket in buckets:
         if not bucket:
             continue
-        bucket.sort(key=lambda u: (float(time_windows[u, 0]), float(travel_time_matrix[0, u])))
+        bucket.sort(key=lambda u: float(tw_early[u]))
+        
+        while bucket:
+            seed = None
+            for u in bucket:
+                if unassigned[u]:
+                    seed = u
+                    break
+            if seed is None:
+                break
+                
+            cluster = [seed]
+            unassigned[seed] = False
+            current_demand = int(demands[seed])
+            bucket.remove(seed)
 
-        current_chunk: list[int] = []
-        current_demand = 0
-        for u in bucket:
-            d = int(demands[u])
-            if (len(current_chunk) >= max_size) or (current_demand + d > max_cap_cluster and current_chunk):
-                clusters.append(current_chunk)
-                current_chunk = [u]
-                current_demand = d
-            else:
-                current_chunk.append(u)
-                current_demand += d
-        if current_chunk:
-            clusters.append(current_chunk)
+            while len(cluster) < max_cluster_size:
+                rem = [u for u in bucket if unassigned[u]]
+                if not rem:
+                    break
+                rem_arr = np.array(rem, dtype=int)
+                last_node = cluster[-1]
 
-    min_threshold = 6
-    refined_clusters: list[list[int]] = []
-    small_pool: list[int] = []
+                dist_to_rem = sym_t[last_node, rem_arr]
+                saving_to_rem = savings[last_node, rem_arr]
+
+                if len(cluster) >= 2:
+                    first_node = cluster[0]
+                    detour = sym_t[last_node, rem_arr] + sym_t[rem_arr, first_node] - sym_t[last_node, first_node]
+                else:
+                    detour = dist_to_rem
+
+                arrival_time = tw_early[last_node] + service_times[last_node] + dist_to_rem
+                time_feasible = arrival_time <= tw_late[rem_arr]
+                waiting_time = np.maximum(0.0, tw_early[rem_arr] - arrival_time)
+
+                mean_dist = float(np.mean(dist_to_rem))
+                if mean_dist < 1e-6:
+                    mean_dist = 1.0
+
+                dist_score = dist_to_rem / mean_dist
+                detour_score = detour / mean_dist
+                wait_score = waiting_time / horizon
+                saving_score = -saving_to_rem / max_saving
+                feas_penalty = np.where(time_feasible, 0.0, 100.0)
+
+                total_score = dist_score + 0.4 * detour_score + 0.4 * wait_score + 0.3 * saving_score + feas_penalty
+                best_idx = int(np.argmin(total_score))
+                nxt = int(rem_arr[best_idx])
+
+                if current_demand + demands[nxt] > max_demand_cap and len(cluster) >= 15:
+                    break
+
+                cluster.append(nxt)
+                unassigned[nxt] = False
+                current_demand += int(demands[nxt])
+                if nxt in bucket:
+                    bucket.remove(nxt)
+
+            clusters.append(cluster)
+
+    leftovers = np.flatnonzero(unassigned)
+    if leftovers.size > 0:
+        if not clusters:
+            clusters.append(list(map(int, leftovers)))
+        else:
+            for node in leftovers:
+                best_c_idx = 0
+                min_d = float('inf')
+                for idx, c in enumerate(clusters):
+                    d = sym_t[node, c[-1]]
+                    if d < min_d:
+                        min_d = d
+                        best_c_idx = idx
+                clusters[best_c_idx].append(int(node))
+
+    valid_clusters = []
+    fragments = []
+
     for c in clusters:
-        if len(c) < min_threshold:
-            small_pool.extend(c)
+        if len(c) < 10:
+            fragments.extend(c)
         else:
-            refined_clusters.append(c)
+            valid_clusters.append(c)
 
-    if small_pool:
-        if not refined_clusters:
-            refined_clusters.append(small_pool)
+    if fragments:
+        if not valid_clusters:
+            valid_clusters.append(fragments)
         else:
-            for u in small_pool:
-                best_idx = 0
-                best_dist = float("inf")
-                u_feat = features[u - 1]
-                for idx, rc in enumerate(refined_clusters):
-                    rc_feat_mean = np.mean(features[[node - 1 for node in rc]], axis=0)
-                    dist = float(np.sum((u_feat - rc_feat_mean) ** 2))
-                    if dist < best_dist:
-                        best_dist = dist
-                        best_idx = idx
-                refined_clusters[best_idx].append(u)
+            for f in fragments:
+                best_c_idx = 0
+                min_dist = float('inf')
+                for idx, c in enumerate(valid_clusters):
+                    d = sym_t[f, c[-1]]
+                    if d < min_dist:
+                        min_dist = d
+                        best_c_idx = idx
+                valid_clusters[best_c_idx].append(f)
 
-    return [c for c in refined_clusters if c]
+    covered = set()
+    cleaned_clusters = []
+    excess_threshold = 38
+    for c in valid_clusters:
+        if len(c) > excess_threshold:
+            for i in range(0, len(c), excess_threshold):
+                chunk = [
+                    int(node)
+                    for node in c[i : i + excess_threshold]
+                    if node not in covered and 0 < node < num_nodes
+                ]
+                if chunk:
+                    covered.update(chunk)
+                    cleaned_clusters.append(chunk)
+        else:
+            unique_c = []
+            for node in c:
+                if node not in covered and 0 < node < num_nodes:
+                    covered.add(node)
+                    unique_c.append(int(node))
+            if unique_c:
+                cleaned_clusters.append(unique_c)
+
+    missed = set(range(1, num_nodes)) - covered
+    for m in missed:
+        if cleaned_clusters:
+            cleaned_clusters[0].append(int(m))
+        else:
+            cleaned_clusters.append([int(m)])
+
+    return cleaned_clusters

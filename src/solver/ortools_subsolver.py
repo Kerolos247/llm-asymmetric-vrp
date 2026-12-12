@@ -11,10 +11,16 @@ import numpy as np
 from ortools.constraint_solver import pywrapcp, routing_enums_pb2
 
 from src.data_pipeline.instance_schema import VRPInstance, VRPSolution
-from src.solver.evaluator import evaluate_solution, validate_partition
+from src.solver.evaluator import (
+    compute_global_vehicle_fixed_cost,
+    evaluate_solution,
+    validate_partition,
+)
 
-# Integer scaling factor for OR-Tools int64 transit/time callbacks (0.01 precision)
-TIME_SCALE: int = 100
+# Integer scaling factor for OR-Tools int64 transit/time callbacks (0.001 precision,
+# PyVRP-compatible without int64/penalty overflow, paired with conservative ceil/floor
+# rounding so integer-feasible routes are guaranteed exact IEEE-754 float64 feasible).
+TIME_SCALE: int = 1000
 
 
 def _resolve_first_solution_strategy(name: str) -> int:
@@ -49,7 +55,7 @@ def solve_single_subproblem(
     time_limit_sec: float = 1.5,
     first_solution_strategy: str = "PATH_CHEAPEST_ARC",
     local_search_metaheuristic: str = "GUIDED_LOCAL_SEARCH",
-    vehicle_fixed_cost: int = 1500,
+    vehicle_fixed_cost_unscaled: float = 15.0,
 ) -> tuple[list[list[int]], list[int]]:
     """Solve CVRPTW for a single cluster of global customer IDs using OR-Tools.
 
@@ -83,9 +89,14 @@ def solve_single_subproblem(
             max(min_cap_vehicles * 3 + 4, int(math.ceil(k_customers * 0.45)) + 5),
         )
 
-    scaled_travel = np.rint(sub_time * TIME_SCALE).astype(np.int64)
-    scaled_service = np.rint(sub_service * TIME_SCALE).astype(np.int64)
-    scaled_tw = np.rint(sub_tw * TIME_SCALE).astype(np.int64)
+    # Conservative rounding: ceil durations/service/ready-times, floor due-dates
+    # guarantees every integer-feasible solution is strictly feasible in exact float64.
+    scaled_travel = np.ceil(sub_time * TIME_SCALE - 1e-9).astype(np.int64)
+    np.fill_diagonal(scaled_travel, 0)
+    scaled_service = np.ceil(sub_service * TIME_SCALE - 1e-9).astype(np.int64)
+    scaled_tw = np.empty_like(sub_tw, dtype=np.int64)
+    scaled_tw[:, 0] = np.ceil(sub_tw[:, 0] * TIME_SCALE - 1e-9).astype(np.int64)
+    scaled_tw[:, 1] = np.floor(sub_tw[:, 1] * TIME_SCALE + 1e-9).astype(np.int64)
     horizon_int = int(scaled_tw[0, 1])
 
     # Build routing model
@@ -101,9 +112,13 @@ def solve_single_subproblem(
     cost_callback_idx = routing.RegisterTransitCallback(arc_cost_callback)
     routing.SetArcCostEvaluatorOfAllVehicles(cost_callback_idx)
 
-    # Subtle fixed vehicle cost (~0.5% of average depot round trip) to discourage empty/spurious vehicles
-    mean_depot_leg = float(np.mean(sub_time[0, 1:] + sub_time[1:, 0])) * 0.5
-    scaled_fixed = int(max(vehicle_fixed_cost, round(mean_depot_leg * 0.08 * TIME_SCALE)))
+    # Global per-vehicle fixed cost computed from the full instance (not per-cluster)
+    # so monolithic and decomposed solvers optimize the exact same objective function.
+    scaled_fixed = compute_global_vehicle_fixed_cost(
+        instance=instance,
+        time_scale=TIME_SCALE,
+        min_fixed_cost_unscaled=vehicle_fixed_cost_unscaled,
+    )
     routing.SetFixedCostOfAllVehicles(scaled_fixed)
 
     # Capacity constraint

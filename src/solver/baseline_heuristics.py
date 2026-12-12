@@ -104,6 +104,94 @@ def kmeans_spatial_decompose(
     return final_clusters
 
 
+def symmetric_pam_decompose(
+    num_nodes: int,
+    demands: np.ndarray,
+    vehicle_capacity: int,
+    time_windows: np.ndarray,
+    service_times: np.ndarray,
+    travel_time_matrix: np.ndarray,
+) -> list[list[int]]:
+    """Symmetric PAM (K-Medoids) baseline on S = 0.5 * (T + T^T).
+
+    Uses the exact same adaptive target cluster cardinality and cluster count k
+    as the evolved medoid framework, isolating the contribution of asymmetric
+    affinity terms from PAM clustering itself.
+    """
+    num_customers = num_nodes - 1
+    if num_customers <= 0:
+        return []
+    target_size = max(28, min(42, int(round(math.sqrt(num_customers) * 2.5))))
+    k = max(2, int(math.ceil(num_customers / target_size)))
+
+    sym_t = 0.5 * (travel_time_matrix + travel_time_matrix.T)
+    np.fill_diagonal(sym_t, 0.0)
+    sub = sym_t[1:, 1:]
+
+    # Farthest-first medoid initialization anchored on farthest customer from depot
+    medoids = [int(np.argmax(sym_t[0, 1:]))]
+    min_d = sub[:, medoids[0]].copy()
+    min_d[medoids[0]] = -1e18
+    for _ in range(1, k):
+        nxt = int(np.argmax(min_d))
+        medoids.append(nxt)
+        min_d = np.minimum(min_d, sub[:, nxt])
+        for m in medoids:
+            min_d[m] = -1e18
+
+    # Proper PAM assignment -> medoid update loop on symmetric S
+    labels = np.argmin(sub[:, medoids], axis=1)
+    for _ in range(10):
+        changed = False
+        for c in range(k):
+            idx = np.flatnonzero(labels == c)
+            if idx.size == 0:
+                continue
+            intra = np.sum(sub[np.ix_(idx, idx)], axis=1)
+            new_m = int(idx[int(np.argmin(intra))])
+            if new_m != medoids[c]:
+                medoids[c] = new_m
+                changed = True
+        new_labels = np.argmin(sub[:, medoids], axis=1)
+        if np.array_equal(new_labels, labels) and not changed:
+            break
+        labels = new_labels
+
+    # Balanced splitting of oversized clusters (avoiding singleton remainders)
+    max_sz = int(math.ceil(target_size * 1.35))
+    clusters: list[list[int]] = []
+    for c in range(k):
+        members = [int(i + 1) for i in np.flatnonzero(labels == c)]
+        if not members:
+            continue
+        if len(members) <= max_sz:
+            clusters.append(members)
+        else:
+            members.sort(key=lambda u: float(time_windows[u, 0]))
+            n_chunks = int(math.ceil(len(members) / max_sz))
+            chunk_sz = int(math.ceil(len(members) / n_chunks))
+            for s in range(0, len(members), chunk_sz):
+                clusters.append(members[s : s + chunk_sz])
+
+    # Absorb tiny clusters (<10) into nearest compatible cluster on S
+    min_sz = min(10, max(2, target_size // 3))
+    while len(clusters) > 1 and min(len(c) for c in clusters) < min_sz:
+        si = int(np.argmin([len(c) for c in clusters]))
+        small = clusters.pop(si)
+        s_idx = np.asarray([u - 1 for u in small], dtype=int)
+        best_t = 0
+        best_v = float("inf")
+        for idx, other in enumerate(clusters):
+            o_idx = np.asarray([u - 1 for u in other], dtype=int)
+            val = float(np.mean(sub[np.ix_(s_idx, o_idx)]))
+            if val < best_v:
+                best_v = val
+                best_t = idx
+        clusters[best_t].extend(small)
+
+    return [c for c in clusters if c]
+
+
 def temporal_greedy_decompose(
     num_nodes: int,
     demands: np.ndarray,
@@ -403,6 +491,91 @@ def decompose_orders(
 '''
 
 
+SEED_SYMMETRIC_PAM_CODE = '''
+import math
+import numpy as np
+
+
+def decompose_orders(
+    num_nodes: int,
+    demands: np.ndarray,
+    vehicle_capacity: int,
+    time_windows: np.ndarray,
+    service_times: np.ndarray,
+    travel_time_matrix: np.ndarray,
+) -> list[list[int]]:
+    """Gen-0 Seed 5: Symmetric PAM (K-Medoids) clustering on S = 0.5 * (T + T^T)."""
+    num_customers = num_nodes - 1
+    if num_customers <= 0:
+        return []
+    target_size = max(28, min(42, int(round(math.sqrt(num_customers) * 2.5))))
+    k = max(2, int(math.ceil(num_customers / target_size)))
+
+    sym_t = 0.5 * (travel_time_matrix + travel_time_matrix.T)
+    np.fill_diagonal(sym_t, 0.0)
+    sub = sym_t[1:, 1:]
+
+    medoids = [int(np.argmax(sym_t[0, 1:]))]
+    min_d = sub[:, medoids[0]].copy()
+    min_d[medoids[0]] = -1e18
+    for _ in range(1, k):
+        nxt = int(np.argmax(min_d))
+        medoids.append(nxt)
+        min_d = np.minimum(min_d, sub[:, nxt])
+        for m in medoids:
+            min_d[m] = -1e18
+
+    labels = np.argmin(sub[:, medoids], axis=1)
+    for _ in range(10):
+        changed = False
+        for c in range(k):
+            idx = np.flatnonzero(labels == c)
+            if idx.size == 0:
+                continue
+            intra = np.sum(sub[np.ix_(idx, idx)], axis=1)
+            new_m = int(idx[int(np.argmin(intra))])
+            if new_m != medoids[c]:
+                medoids[c] = new_m
+                changed = True
+        new_labels = np.argmin(sub[:, medoids], axis=1)
+        if np.array_equal(new_labels, labels) and not changed:
+            break
+        labels = new_labels
+
+    max_sz = int(math.ceil(target_size * 1.35))
+    clusters: list[list[int]] = []
+    for c in range(k):
+        members = [int(i + 1) for i in np.flatnonzero(labels == c)]
+        if not members:
+            continue
+        if len(members) <= max_sz:
+            clusters.append(members)
+        else:
+            members.sort(key=lambda u: float(time_windows[u, 0]))
+            n_chunks = int(math.ceil(len(members) / max_sz))
+            chunk_sz = int(math.ceil(len(members) / n_chunks))
+            for s in range(0, len(members), chunk_sz):
+                clusters.append(members[s : s + chunk_sz])
+
+    min_sz = min(10, max(2, target_size // 3))
+    while len(clusters) > 1 and min(len(c) for c in clusters) < min_sz:
+        si = int(np.argmin([len(c) for c in clusters]))
+        small = clusters.pop(si)
+        s_idx = np.asarray([u - 1 for u in small], dtype=int)
+        best_t = 0
+        best_v = float("inf")
+        for idx, other in enumerate(clusters):
+            o_idx = np.asarray([u - 1 for u in other], dtype=int)
+            val = float(np.mean(sub[np.ix_(s_idx, o_idx)]))
+            if val < best_v:
+                best_v = val
+                best_t = idx
+        clusters[best_t].extend(small)
+
+    return [c for c in clusters if c]
+'''
+
+
 def get_generation_zero_seeds() -> list[tuple[str, str]]:
     """Return initial (name, python_source) tuples to seed Generation 0."""
     return [
@@ -410,4 +583,5 @@ def get_generation_zero_seeds() -> list[tuple[str, str]]:
         ("seed_sweep_clustering", SEED_SWEEP_CLUSTERING_CODE.strip()),
         ("seed_regret_grouping", SEED_REGRET_GROUPING_CODE.strip()),
         ("seed_temporal_greedy", SEED_TEMPORAL_GREEDY_CODE.strip()),
+        ("seed_symmetric_pam", SEED_SYMMETRIC_PAM_CODE.strip()),
     ]

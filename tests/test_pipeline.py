@@ -18,6 +18,7 @@ from src.data_pipeline.standard_loader import (
     write_solomon_file,
 )
 from src.evolution.evolutionary_engine import EvolutionaryEngine
+from src.evolution.llm_client import LLM_API_ERROR_PREFIX, LLMClient
 from src.evolution.sandbox import (
     ASTSecurityError,
     execute_heuristic_in_sandbox,
@@ -29,7 +30,11 @@ from src.solver.baseline_heuristics import (
     random_partition,
     temporal_greedy_decompose,
 )
-from src.solver.evaluator import validate_partition
+from src.solver.evaluator import (
+    compute_global_vehicle_fixed_cost,
+    evaluate_solution,
+    validate_partition,
+)
 from src.solver.ortools_subsolver import solve_decomposed, solve_monolithic
 from src.solver.pyvrp_subsolver import solve_decomposed_pyvrp, solve_monolithic_pyvrp
 
@@ -100,6 +105,12 @@ def test_cairo_asymmetric_matrix_and_time_dependent_profiles() -> None:
         "def decompose_orders(num_nodes, demands, vehicle_capacity, time_windows, service_times, travel_time_matrix):\n    eval('1+1')\n    return [[1]]",
         "def decompose_orders(num_nodes, demands, vehicle_capacity, time_windows, service_times, travel_time_matrix):\n    exec('x=1')\n    return [[1]]",
         "def decompose_orders(num_nodes, demands, vehicle_capacity, time_windows, service_times, travel_time_matrix):\n    return ().__class__.__base__.__subclasses__()",
+        "def decompose_orders(num_nodes, demands, vehicle_capacity, time_windows, service_times, travel_time_matrix):\n    _ = int.__base__\n    return [[1]]",
+        "import numpy as np\ndef decompose_orders(num_nodes, demands, vehicle_capacity, time_windows, service_times, travel_time_matrix):\n    _ = np.sys.version\n    return [[1]]",
+        "import numpy as np\ndef decompose_orders(num_nodes, demands, vehicle_capacity, time_windows, service_times, travel_time_matrix):\n    _ = np.fromfile('secret.bin')\n    return [[1]]",
+        "import scipy.io\ndef decompose_orders(num_nodes, demands, vehicle_capacity, time_windows, service_times, travel_time_matrix):\n    return [[1]]",
+        "import numpy as np\ndef decompose_orders(a, b, c, d, e, f):\n    return [[1]]",
+        "import numpy as np\ndef decompose_orders(num_nodes, demands, vehicle_capacity, time_windows, service_times, travel_time_matrix, *args):\n    return [[1]]",
         "def wrong_name(x): return [[1]]",
     ],
 )
@@ -239,24 +250,96 @@ def test_baselines_seeds_and_ortools_feasibility() -> None:
 
 
 def test_mini_evolution_smoke(tmp_path: Path) -> None:
-    """Verify EvolutionaryEngine runs end-to-end in mock mode and exports valid artifact."""
+    """Verify EvolutionaryEngine runs end-to-end in mock mode and writes ONLY to tmp_path."""
+    prod_hist = Path("data/processed/evolution_history_cairo_osrm.json")
+    before_bytes = prod_hist.read_bytes() if prod_hist.exists() else None
+    before_mtime = prod_hist.stat().st_mtime_ns if prod_hist.exists() else None
+
     val_inst = generate_cairo_osrm_instance(num_customers=40, seed=99, use_live_osrm=False)
+    smoke_hist = tmp_path / "evolution_history_smoke.json"
     engine = EvolutionaryEngine(
         validation_instances=[val_inst],
         domain="cairo_osrm",
         mock_evolution=True,
         population_size=4,
         generations=2,
+        history_output_path=smoke_hist,
     )
     winner = engine.run()
     assert winner.is_valid
     assert winner.feasibility_rate == 1.0
     assert winner.mean_travel_time > 0.0
+    assert smoke_hist.exists()
+
+    # Confirm data/processed/ was NEVER touched by pytest
+    if before_bytes is not None:
+        assert prod_hist.read_bytes() == before_bytes
+        assert prod_hist.stat().st_mtime_ns == before_mtime
 
     out_path = tmp_path / "exported_best.py"
     engine.export_best_heuristic(winner, out_path)
     assert out_path.exists()
     validate_heuristic_ast(out_path.read_text(encoding="utf-8"))
+
+
+def test_live_llm_client_never_falls_back_to_mock(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify live mode raises when key missing and returns explicit error marker on API failure."""
+    monkeypatch.setattr("src.evolution.llm_client.load_dotenv", lambda **kwargs: None)
+    monkeypatch.setenv("LLM_API_KEY", "")
+    with pytest.raises(RuntimeError, match="Refusing to silently fall back"):
+        LLMClient(settings=load_settings(), mock_mode=False, domain="cairo_osrm")
+
+    monkeypatch.setenv("LLM_API_KEY", "dummy-live-key")
+    client = LLMClient(settings=load_settings(), mock_mode=False, domain="cairo_osrm")
+    assert client.mock_mode is False
+
+    def _always_fail(*args: object, **kwargs: object) -> str:
+        raise RuntimeError("Simulated HTTP 503 outage")
+
+    monkeypatch.setattr(client, "_call_chat_completion", _always_fail)
+    name, code = client.generate_heuristic("sys", "user", operator_tag="g7_mut_1")
+    assert name.startswith(LLM_API_ERROR_PREFIX)
+    assert code == ""
+    assert client.api_error_count == 1
+
+
+def test_evaluator_optimal_depot_departure_and_penalties() -> None:
+    """Verify afternoon routes do not incur spurious pre-dispatch waiting time and penalties align."""
+    inst = generate_cairo_osrm_instance(num_customers=10, seed=5, use_live_osrm=False)
+    # Force customer 1 to have an evening window [43200, 46800] (18:00-19:00)
+    inst.time_windows[1] = [43200.0, 46800.0]
+    sol = evaluate_solution(
+        instance=inst,
+        routes=[[0, 1, 0]],
+        clusters=[list(range(1, inst.num_nodes))],
+        method_name="TestEvening",
+        runtime_sec=0.1,
+        solver_runtime_sec=0.1,
+    )
+    # Route starts optimally at 43200 - T[0,1], so waiting time at customer 1 must be 0.0s
+    assert sol.diagnostics["avg_waiting_time_per_route"] == pytest.approx(0.0, abs=1e-6)
+    assert "capacity_violation_count" in sol.diagnostics
+    assert "duplicate_visits" in sol.diagnostics
+    # Verify fitness formula matches dropped + duplicate + capacity + TW terms
+    expected_obj = (
+        sol.total_travel_time
+        + 150.0 * sol.solver_runtime_sec
+        + 1_000_000.0 * (len(sol.dropped_nodes) + sol.diagnostics["duplicate_visits"] + sol.capacity_violation_count)
+        + 50_000.0 * sol.tw_violation_total
+    )
+    assert sol.objective_score == pytest.approx(expected_obj, abs=1e-2)
+
+
+def test_global_vehicle_fixed_cost_and_settings_alignment() -> None:
+    """Verify global fixed cost helper and settings.yaml protocol parameters."""
+    inst = generate_cairo_osrm_instance(num_customers=40, seed=17, use_live_osrm=False)
+    fixed = compute_global_vehicle_fixed_cost(inst, time_scale=1000, min_fixed_cost_unscaled=15.0)
+    mean_depot_leg = float(np.mean(inst.travel_time_matrix[0, 1:] + inst.travel_time_matrix[1:, 0])) * 0.5
+    assert fixed == int(max(15000, round(mean_depot_leg * 0.08 * 1000)))
+
+    cfg = load_settings()
+    assert cfg["evolution"]["generations"] == 12
+    assert cfg["benchmarks"]["transfer_ablation_scales"] == [100, 200, 400, 600, 1000]
 
 
 def test_pyvrp_hgs_monolithic_and_decomposed_feasibility() -> None:

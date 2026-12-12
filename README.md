@@ -1,55 +1,60 @@
-# LLM-Driven Evolutionary Heuristic Design for Large-Scale Asymmetric Time-Dependent Vehicle Routing Problems
+# LLM-Driven Evolutionary Heuristic Design for Large-Scale Asymmetric Vehicle Routing Problems
 
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 [![OR-Tools](https://img.shields.io/badge/solver-OR--Tools-green.svg)](https://developers.google.com/optimization)
+[![PyVRP](https://img.shields.io/badge/solver-PyVRP%20HGS-blue.svg)](https://pyvrp.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 Complete, reproducible research codebase and IEEE two-column LaTeX manuscript accompanying the paper:
-**"LLM-Driven Evolutionary Heuristic Design for Large-Scale Asymmetric Time-Dependent Vehicle Routing Problems"**
+**"LLM-Driven Evolutionary Heuristic Design for Large-Scale Asymmetric Time-Window-Modulated Vehicle Routing Problems"**
 
-## Scientific Motivation
+## Scientific Overview
 
-Recent LLM-based Automatic Heuristic Design (LLM-AHD) frameworks such as FunSearch and ReEvo synthesize heuristics primarily on symmetric Euclidean `(x, y)` VRP benchmarks where `d(i, j) = d(j, i)`. Real urban delivery networks—exemplified by Greater Cairo and Giza—exhibit pronounced **asymmetry** (`T[i, j] != T[j, i]`) caused by one-way thoroughfares, Nile bridge crossings, U-turn detours, and **time-dependent rush-hour bottlenecks**. At scale (`N = 400` to `1,000` orders) with tight time windows (CVRPTW), monolithic solvers such as Google OR-Tools suffer sharp degradation in wall-clock runtime and solution quality.
+Existing LLM-driven Automatic Heuristic Design (LLM-AHD) frameworks (FunSearch, EoH, ReEvo) evaluate routing heuristics predominantly on symmetric Euclidean `(x, y)` benchmarks. Real metropolitan road networks---exemplified by Greater Cairo and Giza queried via a live Open Source Routing Machine (OSRM) backend---exhibit directional asymmetry (`9.47%` mean relative asymmetry on pure OSRM durations; `22.93%` when modulated by directional rush-hour and Nile bridge congestion profiles).
 
-This framework conducts **offline LLM-driven evolution** with structured failure-reflection and AST-sandboxed execution to automatically discover deterministic Python decomposition heuristics (`decompose_orders`) that partition large asymmetric instances into balanced, temporally coherent sub-problems solved in parallel via OR-Tools. The winning heuristic is exported to [`evolved_artifacts/best_cairo_heuristic.py`](evolved_artifacts/best_cairo_heuristic.py) for **zero-LLM-latency** production deployment.
+This framework runs **12 generations of offline, pure-live LLM reflective evolution** (Google Gemini `gemini-3.5-flash-lite` / `gemini-3.1-flash-lite`, zero mock fallback in live mode) with hardened AST validation and all-scale OS-level subprocess timeout/determinism checks to synthesize standalone, zero-LLM-latency Python decomposition heuristics (`decompose_orders`). The exported artifact ([`evolved_artifacts/best_cairo_heuristic.py`](evolved_artifacts/best_cairo_heuristic.py), **ASWM**) partitions large asymmetric CVRPTW instances for parallel execution on Google OR-Tools or PyVRP (Hybrid Genetic Search, HGS) under equal-compute budgets (`TIME_SCALE = 1000` with conservative `ceil`/`floor` rounding guaranteeing `100.0%` exact float64 feasibility across all 600 benchmark runs).
 
 ## Repository Structure
 
 ```text
 ├── config/
-│   └── settings.yaml                 # Hyperparameters, LLM config, OSRM URL, solver limits
+│   └── settings.yaml                 # Hyperparameters (G=12, P=8), LLM config, OSRM URL, budgets
 ├── data/
-│   ├── benchmarks/                   # Solomon & Gehring-Homberger CVRPTW instances
-│   ├── cairo_osrm/                   # Greater Cairo & Giza asymmetric road instances
-│   └── processed/                    # Cached matrices & experiment results (.npy / .json)
+│   ├── benchmarks/                   # 25 canonical SINTEF Solomon (n=100) & Gehring-Homberger (n=200..1000) files
+│   ├── cairo_osrm/                   # 25 live OSRM Greater Cairo & Giza asymmetric instances (n=100..1000)
+│   └── processed/                    # Disjoint val sets, evolution histories, benchmark_results.json, ablation_results.json
 ├── src/
 │   ├── data_pipeline/
-│   │   ├── instance_schema.py        # Unified VRPInstance & Solution dataclasses
-│   │   ├── standard_loader.py        # Solomon & Gehring-Homberger loader/generator (100..1000)
-│   │   └── cairo_osrm_generator.py   # Cairo-Giza sampler + OSRM Table API + rush-hour profiles
+│   │   ├── instance_schema.py        # Unified VRPInstance & VRPSolution dataclasses + POI cost modifier
+│   │   ├── standard_loader.py        # Canonical SINTEF Solomon/GH parser & loader
+│   │   └── cairo_osrm_generator.py   # Cairo-Giza sampler + chunked OSRM Table API + rush-hour profiles
 │   ├── solver/
-│   │   ├── ortools_subsolver.py      # Parallel Google OR-Tools CVRPTW sub-solver & monolithic baseline
-│   │   ├── baseline_heuristics.py    # Random, Spatial K-Means, Temporal-Greedy, Seed heuristics
-│   │   └── evaluator.py              # Feasibility, travel time, TW penalty, vehicles, runtime
+│   │   ├── ortools_subsolver.py      # Parallel & monolithic Google OR-Tools CVRPTW (TIME_SCALE=1000)
+│   │   ├── pyvrp_subsolver.py        # Parallel & monolithic PyVRP (HGS) CVRPTW (TIME_SCALE=1000)
+│   │   ├── baseline_heuristics.py    # Random, K-Means Spatial, Symmetric PAM, Temporal-Greedy, 5 Gen-0 seeds
+│   │   └── evaluator.py              # Exact float64 verifier, optimal depot departure wait, global fixed cost
 │   ├── evolution/
-│   │   ├── sandbox.py                # AST security validator, timeout enforcement, partition checks
-│   │   ├── prompts.py                # Structured reflection, mutation, and crossover prompts
-│   │   ├── llm_client.py             # Gemini / Groq / OpenAI-compatible client + mock evolution mode
-│   │   └── evolutionary_engine.py    # Elitism, population loop, failure diagnostics, artifact export
+│   │   ├── sandbox.py                # Hardened AST validator, all-scale subprocess timeout & determinism checks
+│   │   ├── prompts.py                # Symmetrized Cairo & Euclidean reflection/mutation/crossover prompts
+│   │   ├── llm_client.py             # Live OpenAI-compatible Gemini client (strictly zero mock fallback)
+│   │   └── evolutionary_engine.py    # Elitism, population loop, API-error handling, isolated history export
 │   └── experiments/
-│       ├── run_evolution.py          # Train heuristics on Cairo-OSRM vs. Euclidean benchmarks
-│       ├── run_benchmarks.py         # Scale evaluation (100..1000) + cross-domain transfer ablation
-│       ├── statistical_tests.py      # Paired Wilcoxon tests, win/tie/loss, LaTeX table export
-│       └── plot_figures.py           # 300-DPI IEEE plots (convergence, scaling, transfer, map)
+│       ├── run_evolution.py          # 12-generation live evolution on Cairo-OSRM & canonical SINTEF Euclidean
+│       ├── run_benchmarks.py         # 600-eval equal-compute benchmarks (EqWall + EqCPU monolithic controls)
+│       ├── run_ablations.py          # Pure OSRM, 1.5x POI surge, component knockouts, W={1,4,8,16} scaling
+│       ├── statistical_tests.py      # Friedman + Nemenyi, Holm-adjusted normalized Wilcoxon, LaTeX tables
+│       └── plot_figures.py           # 300-DPI IEEE plots (convergence, gap/thread scaling, transfer, map)
 ├── evolved_artifacts/
-│   └── best_cairo_heuristic.py       # Exported standalone zero-LLM-latency heuristic
+│   ├── best_cairo_heuristic.py       # Exported live Cairo winner (ASWM, gem_lite_g9_mut_5_59)
+│   └── best_euclidean_heuristic.py   # Exported live Euclidean transfer control (gem_lite_g10_mut_1_59)
 ├── paper/
-│   ├── main.tex                      # Complete IEEE two-column LaTeX manuscript
+│   ├── main.tex                      # Revised IEEE two-column LaTeX manuscript
 │   ├── references.bib                # BibTeX bibliography
 │   ├── tables/                       # Auto-generated LaTeX result tables (.tex)
-│   └── figures/                      # Auto-generated 300-DPI publication figures
+│   └── figures/                      # Auto-generated 300-DPI publication figures (.pdf & .png)
 ├── tests/
-│   └── test_pipeline.py              # Comprehensive pytest suite
+│   ├── mock_heuristics.py            # Test-only offline mock templates (strictly isolated under tests/)
+│   └── test_pipeline.py              # 24-test pytest verification suite (writes only to tmp_path)
 ├── .env.example
 └── requirements.txt
 ```
@@ -61,45 +66,26 @@ This framework conducts **offline LLM-driven evolution** with structured failure
 pip install -r requirements.txt
 ```
 
-### 2. Configure Environment (Optional for Live LLM / OSRM)
-Copy `.env.example` to `.env` and set your `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, and `OSRM_BASE_URL`. If no API key or local OSRM server is active, the pipeline runs seamlessly in deterministic `--mock-evolution` and calibrated synthetic Cairo asymmetric road-network fallback modes.
-
-### 3. Run the Verification Test Suite
+### 2. Run the Verification Test Suite (Never Touches `data/processed/`)
 ```powershell
 pytest tests/test_pipeline.py -v
 ```
 
-### 4. Run End-to-End Evolution, Benchmarks, Statistical Tests, and Figures
+### 3. Run Live 12-Generation Evolution, Fair Benchmarks, Ablations, Tables & Figures
+Configure `.env` (see `.env.example`) with your `LLM_API_KEY`, `LLM_BASE_URL`, and `LLM_MODEL`:
 ```powershell
-# 1. Evolve asymmetric Cairo heuristic (plus Euclidean control for transfer ablation)
-python -m src.experiments.run_evolution --mock-evolution --generations 3
+# 1. Pure live 12-generation evolution on Cairo-OSRM and canonical SINTEF Euclidean (n in {100, 200, 400})
+python -m src.experiments.run_evolution --domain both --generations 12 --population 8
 
-# 2. Run full multi-scale benchmarks (N = 100..1000) and cross-domain transfer ablation
+# 2. Run 600 fair-budget multi-scale benchmark evaluations (EqWall + EqCPU controls, n = 100..1000)
 python -m src.experiments.run_benchmarks
 
-# 3. Compute paired Wilcoxon signed-rank tests and export LaTeX tables
+# 3. Run domain stress tests (pure OSRM, 1.5x POI surge), component knockouts, and multi-thread scaling
+python -m src.experiments.run_ablations
+
+# 4. Compute Friedman/Nemenyi + Holm-Bonferroni Wilcoxon tests and export LaTeX tables
 python -m src.experiments.statistical_tests
 
-# 4. Generate 300-DPI IEEE publication figures
+# 5. Generate 300-DPI IEEE publication figures
 python -m src.experiments.plot_figures
 ```
-
-### 5. Run Live LLM Evolution
-Once `.env` is populated with a valid Gemini, Groq, or OpenAI-compatible key:
-```powershell
-python -m src.experiments.run_evolution --generations 15 --population 8
-```
-
-## Plug-and-Play Production Interface
-Every evolved heuristic conforms to the exact signature in [`evolved_artifacts/best_cairo_heuristic.py`](evolved_artifacts/best_cairo_heuristic.py):
-```python
-def decompose_orders(
-    num_nodes: int,
-    demands: np.ndarray,
-    vehicle_capacity: int,
-    time_windows: np.ndarray,       # shape (N, 2) -> [early, late]
-    service_times: np.ndarray,      # shape (N,)
-    travel_time_matrix: np.ndarray, # shape (N, N) asymmetric
-) -> list[list[int]]:
-```
-External traffic forecasts or POI congestion multipliers can be applied directly to `travel_time_matrix` before calling `decompose_orders`, requiring zero modifications to the heuristic or solver logic.
