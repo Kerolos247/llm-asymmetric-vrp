@@ -178,15 +178,29 @@ def plot_scaling(df: pd.DataFrame, processed_dir: Path, figures_dir: Path) -> No
                 ys = [float(sub_b.loc[w]) for w in threads if w in sub_b.index]
                 ax2.plot(threads, ys, label=label, color=color, marker=marker, linewidth=2.1)
                 for w_val, y_val in zip(threads, ys):
-                    offset = 1.35 if b_key == "ortools" else -2.15
+                    if w_val == 1:
+                        # Separate almost-identical W=1 runtimes cleanly to the right of the steep drop
+                        x_txt = 1.65
+                        y_txt = y_val + 1.35 if b_key == "ortools" else y_val - 1.55
+                        ha = "left"
+                    elif w_val == 4:
+                        # Keep 7.5s cleanly above the 8.2s PyVRP dashed line and 6.9s cleanly below
+                        x_txt = 4.35 if b_key == "ortools" else 4.10
+                        y_txt = y_val + 1.75 if b_key == "ortools" else y_val - 2.25
+                        ha = "left" if b_key == "ortools" else "center"
+                    else:
+                        x_txt = w_val
+                        y_txt = y_val + 1.35 if b_key == "ortools" else max(0.45, y_val - 1.95)
+                        ha = "center"
                     ax2.annotate(
                         f"{y_val:.1f}s",
                         xy=(w_val, y_val),
-                        xytext=(w_val + (0.45 if w_val == 1 else 0.0), max(0.3, y_val + offset)),
-                        ha="center",
+                        xytext=(x_txt, y_txt),
+                        ha=ha,
                         fontsize=6.8,
                         color=color,
                         fontweight="bold",
+                        bbox=dict(facecolor="white", edgecolor="none", alpha=0.72, pad=0.4),
                     )
 
             mono_pv_1000 = float(

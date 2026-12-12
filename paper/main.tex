@@ -14,7 +14,7 @@
 \usepackage{placeins}
 \usepackage[ruled,vlined,linesnumbered]{algorithm2e}
 \usepackage{tikz}
-\usetikzlibrary{shapes.geometric, arrows.meta, positioning, fit, backgrounds}
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning, fit, backgrounds, calc}
 \usepackage{listings}
 
 % Relax IEEEtran float fractions so Algorithm 1 and Tables I-IV stay inside their sections
@@ -95,7 +95,7 @@ To address these gaps rigorously, we design, implement, and evaluate an \emph{of
 \begin{itemize}
     \item \textbf{Reproducible Dual-Benchmark Pipeline:} We combine $25$ canonical SINTEF Solomon ($n=100$) and Gehring--Homberger ($n \in \{200, 400, 600, 1000\}$) Euclidean benchmarks (plus $3$ disjoint canonical validation instances) with $25$ live Greater Cairo--OSRM asymmetric matrices (up to $1{,}001 \times 1{,}001$, zero synthetic fallback) queried via chunked \texttt{/table/v1/driving} batches, transparently separating pure OSRM road asymmetry ($9.47\%$) from directional rush-hour modulation ($22.93\%$), and providing a decoupled cost-matrix interface ($\mathbf{T}' = \mathbf{T} \odot \boldsymbol{\Omega}_{\text{POI}}$) with conservative integer rounding ($\text{TIME\_SCALE}=1000$) guaranteeing $100.0\%$ exact floating-point feasibility across all $600$ benchmark evaluations.
     \item \textbf{Hardened Offline Reflective Evolutionary Engine:} We build an offline population-based evolutionary loop driven strictly by live Google Gemini (\texttt{gemini-3.5-flash-lite} / \texttt{gemini-3.1-flash-lite}, zero mock fallback in live mode), featuring multi-scale validation ($n \in \{100, 200, 400\}$), structured top-vs.-bottom reflection with optimal-departure waiting diagnostics, automated repair, and defense-in-depth AST validation paired with OS-level subprocess timeout and determinism checks across \emph{every} validation scale.
-    \item \textbf{Pure Live Discovery and Analysis of \texttt{ASWM}:} Starting from five classical Generation-0 seeds (including strong Symmetric PAM), $12$ generations of pure live Gemini evolution ($84$ API calls, $0$ API errors) autonomously synthesize and export \emph{Asymmetric Savings-Wait Medoids} (\texttt{ASWM}, \texttt{gem\_lite\_g9\_mut\_5\_59}), combining directed travel times, an asymmetric depot-leg mismatch penalty $|T_{i,0} - T_{0,j}|$, asymmetric Clarke--Wright savings~\cite{clarke1964scheduling}, a directed waiting-time proxy, iterative PAM refinement, balanced splitting, and $<12$ fragment absorption (eliminating singleton clusters).
+    \item \textbf{Pure Live Discovery and Analysis of \texttt{ASWM}:} Starting from five classical Generation-0 seeds (including strong Symmetric PAM), $12$ generations of pure live Gemini evolution ($84$ API calls, $0$ API errors) autonomously synthesize and export \emph{Asymmetric Savings-Wait Medoids} (\texttt{ASWM}, \texttt{gem\_\allowbreak lite\_\allowbreak g9\_\allowbreak mut\_\allowbreak 5\_\allowbreak 59}), combining directed travel times, an asymmetric depot-leg mismatch penalty $|T_{i,0} - T_{0,j}|$, asymmetric Clarke--Wright savings~\cite{clarke1964scheduling}, a directed waiting-time proxy, iterative PAM refinement, balanced splitting, and $<12$ fragment absorption (eliminating singleton clusters).
     \item \textbf{Fair Equal-Compute Benchmarking, Multi-Thread Scaling, and Stress Tests:} Across $600$ controlled evaluations ($50$ instances $\times$ $12$ methods) enforcing equal total CPU budgets ($4 \cdot T_{\mathrm{wall}}$ across $W=4$ threads) plus explicit equal-wall-clock and equal-CPU monolithic controls, Friedman omnibus ($\chi^2_F = 170.0, p < 0.001$) and Holm--Bonferroni-adjusted scale-normalized Wilcoxon tests confirm significant reductions for \texttt{ASWM + OR-Tools} over equal-wall-clock Monolithic OR-Tools ($+7.31\%$, $p_{\mathrm{Holm}} < 0.001$), K-Means ($+7.25\%$), Temporal-Greedy ($+7.49\%$), and Euclidean LLM transfer ($+8.22\%$), while matching strong Symmetric PAM ($-0.77\%$, $p_{\mathrm{Holm}} = 0.181$) with smaller fleets. Plugging frozen \texttt{ASWM} into PyVRP outperforms equal-CPU Monolithic OR-Tools by $+4.50\%$ ($p_{\mathrm{Holm}} = 0.0021$) and achieves $12.30\times$ parallel speedup on $16$ threads ($2.11\text{ s}$ vs.\ $8.21\text{ s}$ Monolithic PyVRP at $n=1{,}000$). Pure-OSRM ($9.47\%$ asymmetry), $1.5\times$ POI surge ($25.73\%$ asymmetry), and term-level knockout ablations further establish zero-retraining robustness and isolate exact trade-offs.
 \end{itemize}
 
@@ -140,15 +140,18 @@ We explicitly note that~\eqref{eq:td_matrix} is a \emph{static time-window-modul
 
 Let binary variable $x_{ijv} \in \{0, 1\}$ equal $1$ if vehicle $v \in \mathcal{K}$ traverses directed arc $(i, j) \in \mathcal{A}$, and let continuous variable $a_{iv} \ge 0$ denote the service start time of vehicle $v$ at node $i$ (with flexible depot departure $a_{0v} \in [e_0, l_0]$). Matching the exact objective implemented in both OR-Tools and PyVRP solvers, we minimize total asymmetric travel time plus a small global per-vehicle fixed cost $F_{\mathrm{veh}} = \max\!\bigl(15.0,\; 0.08\,\bar{\tau}_{\mathrm{depot}}\bigr)$ (where $\bar{\tau}_{\mathrm{depot}} = \frac{1}{2n}\sum_{i=1}^{n}(T_{0i} + T_{i0})$ is computed globally from the full instance so monolithic and decomposed solvers optimize the identical objective):
 \begin{align}
-\min_{x, a} \quad & \sum_{v \in \mathcal{K}} \sum_{(i,j) \in \mathcal{A}} T_{ij} \, x_{ijv} + F_{\mathrm{veh}} \sum_{v \in \mathcal{K}} \sum_{j \in \mathcal{C}} x_{0jv} \label{eq:obj} \\
-\text{s.t.} \quad & \sum_{v \in \mathcal{K}} \sum_{j \in \mathcal{V} \setminus \{i\}} x_{ijv} = 1, && \forall i \in \mathcal{C}, \label{eq:visit} \\
-& \sum_{j \in \mathcal{V} \setminus \{i\}} x_{ijv} - \sum_{j \in \mathcal{V} \setminus \{i\}} x_{jiv} = 0, && \forall i \in \mathcal{V},\, v \in \mathcal{K}, \\
-& \sum_{j \in \mathcal{C}} x_{0jv} \le 1, && \forall v \in \mathcal{K}, \\
-& \sum_{i \in \mathcal{C}} q_i \sum_{j \in \mathcal{V} \setminus \{i\}} x_{ijv} \le Q, && \forall v \in \mathcal{K}, \\
-& a_{iv} + s_i + T_{ij} - M_{\mathrm{big}}(1 - x_{ijv}) \le a_{jv}, && \forall (i, j) \in \mathcal{A},\, j \neq 0,\, v \in \mathcal{K}, \\
-& a_{iv} + s_i + T_{i0} - M_{\mathrm{big}}(1 - x_{i0v}) \le H, && \forall i \in \mathcal{C},\, v \in \mathcal{K}, \\
-& e_i \le a_{iv} \le l_i, && \forall i \in \mathcal{V},\, v \in \mathcal{K}, \label{eq:tw} \\
-& x_{ijv} \in \{0, 1\}, && \forall (i,j) \in \mathcal{A},\, v \in \mathcal{K}, \label{eq:bin}
+\min_{x, a} \;& \sum_{v \in \mathcal{K}} \sum_{(i,j) \in \mathcal{A}} T_{ij} \, x_{ijv} + F_{\mathrm{veh}} \sum_{v \in \mathcal{K}} \sum_{j \in \mathcal{C}} x_{0jv} \label{eq:obj} \\
+\text{s.t.} \;& \sum_{v \in \mathcal{K}} \sum_{j \in \mathcal{V} \setminus \{i\}} x_{ijv} = 1, \quad \forall i \in \mathcal{C}, \label{eq:visit} \\
+& \sum_{j \in \mathcal{V} \setminus \{i\}} x_{ijv} - \sum_{j \in \mathcal{V} \setminus \{i\}} x_{jiv} = 0, \nonumber \\
+& \qquad\qquad\qquad\qquad \forall i \in \mathcal{V},\, v \in \mathcal{K}, \\
+& \sum_{j \in \mathcal{C}} x_{0jv} \le 1, \quad \forall v \in \mathcal{K}, \\
+& \sum_{i \in \mathcal{C}} q_i \sum_{j \in \mathcal{V} \setminus \{i\}} x_{ijv} \le Q, \quad \forall v \in \mathcal{K}, \\
+& a_{iv} + s_i + T_{ij} - M_{\mathrm{big}}(1 - x_{ijv}) \le a_{jv}, \nonumber \\
+& \qquad\qquad \forall (i, j) \in \mathcal{A},\, j \neq 0,\, v \in \mathcal{K}, \\
+& a_{iv} + s_i + T_{i0} - M_{\mathrm{big}}(1 - x_{i0v}) \le H, \nonumber \\
+& \qquad\qquad\qquad\qquad \forall i \in \mathcal{C},\, v \in \mathcal{K}, \\
+& e_i \le a_{iv} \le l_i, \quad \forall i \in \mathcal{V},\, v \in \mathcal{K}, \label{eq:tw} \\
+& x_{ijv} \in \{0, 1\}, \quad \forall (i,j) \in \mathcal{A},\, v \in \mathcal{K}, \label{eq:bin}
 \end{align}
 where $M_{\mathrm{big}}$ is a sufficiently large constant. In~\eqref{eq:obj}--\eqref{eq:bin}, all reported benchmark tables evaluate pure total travel time $\sum_{v, (i,j)} T_{ij} x_{ijv}$ and vehicle count $\sum_{v, j} x_{0jv}$ separately on exact IEEE-754 floating-point matrices.
 
@@ -160,7 +163,10 @@ To scale routing across multi-core hardware, we seek a deterministic decompositi
 \end{equation}
 where $\mathbf{W} = [(e_i, l_i)]_{i=0}^{n}$ and $\Pi$ must form a disjoint partition of all $n$ customers:
 \begin{equation}
-\bigcup_{b=1}^{B} C_b = \mathcal{C}, \quad C_b \cap C_{b'} = \emptyset \; (\forall b \neq b'), \quad 0 \notin C_b, \quad |C_b| \ge 1.
+\begin{aligned}
+\bigcup_{b=1}^{B} C_b &= \mathcal{C}, & C_b \cap C_{b'} &= \emptyset \;\; (\forall b \neq b'), \\
+0 &\notin C_b, & |C_b| &\ge 1 \;\; (\forall b \in \{1,\dots,B\}).
+\end{aligned}
 \label{eq:partition_valid}
 \end{equation}
 Excluding raw $(X, Y)$ or GPS coordinates from~\eqref{eq:decomp_sig} guarantees that production platforms can inject live traffic predictions or POI congestion multipliers ($\mathbf{T}' = \mathbf{T} \odot \boldsymbol{\Omega}_{\mathrm{POI}}$) without modifying a single line of heuristic or solver code. Each induced sub-problem $\mathcal{G}_b = (\{0\} \cup C_b, \mathcal{A}_b)$ is solved concurrently across $W$ threads with a fair per-cluster budget $t_{\mathrm{sub}}$, and the aggregated routes $\mathcal{R} = \bigcup_{b=1}^{B} \mathcal{R}_b$ are independently verified against~\eqref{eq:visit}--\eqref{eq:tw}.
@@ -172,40 +178,63 @@ Excluding raw $(X, Y)$ or GPS coordinates from~\eqref{eq:decomp_sig} guarantees 
 \label{sec:methodology}
 
 \subsection{System Architecture}
-Fig.~\ref{fig:architecture} summarizes our offline LLM-driven reflective evolutionary architecture, which cleanly decouples \emph{offline heuristic synthesis} from \emph{online zero-LLM-latency deployment}. During offline evolution, a population $\mathcal{P}_g$ of $P=8$ Python functions undergoes AST security validation, isolated subprocess execution across \emph{all} validation scales ($n \in \{100, 200, 400\}$), parallel OR-Tools sub-problem evaluation, structured failure-diagnostic reflection, and live Gemini structural mutation and crossover (with automatic syntax/partition repair and strictly zero mock fallback). Upon completion, the best validated heuristic is exported as a deterministic, self-contained Python module (\texttt{evolved\_artifacts/best\_cairo\_heuristic.py}).
+Fig.~\ref{fig:architecture} summarizes our offline LLM-driven reflective evolutionary architecture, which cleanly decouples \emph{offline heuristic synthesis} from \emph{online zero-LLM-latency deployment}. During offline evolution, a population $\mathcal{P}_g$ of $P=8$ Python functions undergoes AST security validation, isolated subprocess execution across \emph{all} validation scales ($n \in \{100, 200, 400\}$), parallel OR-Tools sub-problem evaluation, structured failure-diagnostic reflection, and live Gemini structural mutation and crossover (with automatic syntax/partition repair and strictly zero mock fallback). Upon completion, the best validated heuristic is exported as a deterministic, self-contained Python module (\texttt{evolved\_\allowbreak artifacts/\allowbreak best\_\allowbreak cairo\_\allowbreak heuristic.py}).
 
 \begin{figure*}[t!]
 \centering
-\resizebox{0.96\textwidth}{!}{%
+\resizebox{0.97\textwidth}{!}{%
 \begin{tikzpicture}[
-    node distance=0.85cm and 1.1cm,
-    box/.style={rectangle, rounded corners=3pt, draw=blue!55!black, fill=blue!5, thick, minimum width=3.1cm, minimum height=1.05cm, align=center, font=\footnotesize\bfseries},
-    secbox/.style={rectangle, rounded corners=3pt, draw=red!65!black, fill=red!6, thick, minimum width=3.1cm, minimum height=1.05cm, align=center, font=\footnotesize\bfseries},
-    evalbox/.style={rectangle, rounded corners=3pt, draw=green!50!black, fill=green!6, thick, minimum width=3.2cm, minimum height=1.05cm, align=center, font=\footnotesize\bfseries},
-    prodbox/.style={rectangle, rounded corners=3pt, draw=orange!70!black, fill=orange!10, thick, minimum width=3.3cm, minimum height=1.05cm, align=center, font=\footnotesize\bfseries},
+    box/.style={rectangle, rounded corners=3pt, draw=blue!55!black, fill=blue!5, thick, minimum width=3.25cm, minimum height=1.1cm, inner sep=4pt, align=center, font=\footnotesize\bfseries},
+    secbox/.style={rectangle, rounded corners=3pt, draw=red!65!black, fill=red!6, thick, minimum width=3.35cm, minimum height=1.1cm, inner sep=4pt, align=center, font=\footnotesize\bfseries},
+    evalbox/.style={rectangle, rounded corners=3pt, draw=green!50!black, fill=green!6, thick, minimum width=3.25cm, minimum height=1.1cm, inner sep=4pt, align=center, font=\footnotesize\bfseries},
+    prodbox/.style={rectangle, rounded corners=3pt, draw=orange!70!black, fill=orange!10, thick, minimum width=3.35cm, minimum height=1.1cm, inner sep=4pt, align=center, font=\footnotesize\bfseries},
     arrow/.style={-{Stealth[length=2.4mm]}, thick, draw=black!80}
 ]
 
+% Top row: offline evaluation pipeline
 \node[box] (pop) {Population Pool $\mathcal{P}_g$\\($P=8$ Heuristics,\\5 Gen-0 Seeds + Elites)};
-\node[secbox, right=of pop] (sandbox) {AST \& Subprocess Sandbox\\Allowlist: \texttt{np, math, scipy}\\All-Scale Timeout + Det.};
-\node[evalbox, right=of sandbox] (ortools) {Parallel OR-Tools\\Sub-Solver (CVRPTW)\\on Live OSRM $\mathbf{T}_{N\times N}$};
-\node[evalbox, right=of ortools] (eval) {Evaluator \& Diagnostics\\Travel Time, Veh., Wait,\\Return-Leg Asymmetry};
+\node[secbox, right=1.15cm of pop] (sandbox) {AST \& Subprocess Sandbox\\Allowlist: \texttt{np, math, scipy}\\All-Scale Timeout + Det.};
+\node[evalbox, right=1.55cm of sandbox] (ortools) {Parallel OR-Tools\\Sub-Solver (CVRPTW)\\on Live OSRM $\mathbf{T}_{N\times N}$};
+\node[evalbox, right=1.35cm of ortools] (eval) {Evaluator \& Diagnostics\\Travel Time, Veh., Wait,\\Return-Leg Asymmetry};
 
-\node[box, below=1.15cm of eval] (refl) {Structured Reflection\\Compare Top vs. Bottom\\Valid Diagnostics};
-\node[box, left=1.4cm of refl] (llm) {Live Gemini LLM Engine\\Mutation, Crossover \&\\Error Repair (No Mock)};
-\node[prodbox, below=1.15cm of pop] (export) {Zero-LLM-Latency Export\\\texttt{best\_cairo\_heuristic.py}\\Plug-and-Play $\mathbf{T} \odot \boldsymbol{\Omega}_{\mathrm{POI}}$};
+% Bottom row: reflection, LLM evolution, and decoupled online export
+\node[box, below=1.6cm of eval] (refl) {Structured Reflection\\Compare Top vs. Bottom\\Valid Diagnostics};
+\node[box, below=1.6cm of ortools] (llm) {Live Gemini LLM Engine\\Mutation, Crossover \&\\Error Repair (No Mock)};
+\node[prodbox, below=1.6cm of pop] (export) {Zero-LLM-Latency Export\\\texttt{best\_cairo\_heuristic.py}\\Plug-and-Play $\mathbf{T} \odot \boldsymbol{\Omega}_{\mathrm{POI}}$};
+
+% Cleanly routed corridor and L-shaped offline search boundary (decoupling online export)
+\coordinate (corridor) at ($(ortools.south)!0.40!(llm.north)$);
+\coordinate (midcut) at ($(ortools.south)!0.72!(llm.north)$);
+\coordinate (P1) at ($(pop.north west)+(-0.35, 0.35)$);
+\coordinate (P2) at ($(eval.north east)+(0.35, 0.35)$);
+\coordinate (P3) at ($(refl.south east)+(0.35, -0.35)$);
+\coordinate (P4) at ($(llm.south west)+(-0.40, -0.35)$);
 
 \begin{scope}[on background layer]
-    \node[draw=gray!70, dashed, rounded corners=5pt, fill=gray!4, inner sep=10pt, fit=(pop)(sandbox)(ortools)(eval)(refl)(llm), label={[font=\scriptsize\bfseries, text=gray!70!black]above left:OFFLINE PURE LIVE LLM-DRIVEN EVOLUTIONARY SEARCH ($G=12$ GENERATIONS)}] {};
+    \draw[draw=gray!70, dashed, thick, rounded corners=6pt, fill=gray!4]
+        (P1) -- (P2) -- (P3) -- (P4) -- (P4 |- midcut) -- (P1 |- midcut) -- cycle;
 \end{scope}
 
+\node[anchor=south west, font=\scriptsize\bfseries, text=gray!70!black, inner sep=1pt]
+    at ([yshift=3pt]P1) {OFFLINE PURE-LIVE LLM-DRIVEN EVOLUTIONARY SEARCH ($G=12$ GENERATIONS)};
+\node[anchor=north, font=\scriptsize\bfseries, text=orange!75!black, inner sep=1pt]
+    at ([yshift=-3pt]export.south) {ONLINE DEPLOYMENT (ZERO LLM LATENCY)};
+
+% Forward evaluation arrows
 \draw[arrow] (pop) -- (sandbox);
-\draw[arrow] (sandbox) -- node[above, font=\scriptsize] {Valid $\Pi$} (ortools);
+\draw[arrow] (sandbox) -- node[above=2pt, font=\scriptsize, fill=gray!4, inner sep=1.5pt] {Valid $\Pi$} (ortools);
 \draw[arrow] (ortools) -- (eval);
 \draw[arrow] (eval) -- (refl);
-\draw[arrow] (refl) -- node[above, font=\scriptsize] {Diagnosis} (llm);
-\draw[arrow] (llm) -| node[pos=0.25, below, font=\scriptsize] {New Offspring} (pop);
-\draw[arrow, draw=orange!75!black, very thick] (pop) -- node[right, font=\scriptsize\bfseries, text=orange!70!black] {Best Elite} (export);
+\draw[arrow] (refl) -- node[above=2pt, font=\scriptsize, fill=gray!4, inner sep=1.5pt] {Diagnosis} (llm);
+
+% Non-crossing evolutionary feedback arrow routed cleanly through the open middle corridor
+\draw[arrow] (llm.north) -- (llm.north |- corridor)
+    -- node[above=2pt, font=\scriptsize, fill=gray!4, inner sep=1.5pt] {New Offspring} ([xshift=0.75cm]pop.south |- corridor)
+    -- ([xshift=0.75cm]pop.south);
+
+% Decoupled offline-to-online export arrow
+\draw[arrow, draw=orange!75!black, very thick]
+    ([xshift=-0.55cm]pop.south) -- node[left=2pt, pos=0.38, font=\scriptsize\bfseries, text=orange!70!black] {Best Elite} ([xshift=-0.55cm]export.north);
 
 \end{tikzpicture}%
 }
@@ -225,12 +254,15 @@ Before executing any LLM-generated candidate string, our sandbox performs four d
 \subsection{Fitness Objective, Diagnostics, and Reflective Evolution}
 Each valid heuristic $h$ is evaluated across a held-in multi-scale validation suite $\mathcal{D}_{\mathrm{val}}$ ($n \in \{100, 200, 400\}$, one instance per scale, disjoint seed $+700$ on Cairo and disjoint canonical SINTEF instances on Euclidean). To match the exact penalty terms implemented in \texttt{evaluator.py}, the scalar fitness minimized during evolution is:
 \begin{equation}
-\mathcal{F}(h) = \frac{1}{|\mathcal{D}_{\mathrm{val}}|} \sum_{I \in \mathcal{D}_{\mathrm{val}}} \Bigl( \mathrm{TT}(I, h) + \alpha \, t_{\mathrm{solve}}(I, h) + \Lambda_{\mathrm{pen}}(n_{\mathrm{drop}} + n_{\mathrm{dup}} + n_{\mathrm{cap}}) + \Lambda_{\mathrm{tw}} \, V_{\mathrm{tw}} \Bigr),
+\begin{aligned}
+\mathcal{F}(h) &= \frac{1}{|\mathcal{D}_{\mathrm{val}}|} \sum_{I \in \mathcal{D}_{\mathrm{val}}} \Bigl( \mathrm{TT}(I, h) + \alpha \, t_{\mathrm{solve}}(I, h) \\
+&\quad + \Lambda_{\mathrm{pen}}(n_{\mathrm{drop}} + n_{\mathrm{dup}} + n_{\mathrm{cap}}) + \Lambda_{\mathrm{tw}} \, V_{\mathrm{tw}} \Bigr),
+\end{aligned}
 \label{eq:fitness}
 \end{equation}
 where $\mathrm{TT}(I, h)$ is total asymmetric travel time, $t_{\mathrm{solve}}(I, h)$ is parallel OR-Tools solver wall-clock time (per-cluster validation limit capped at $0.75\text{ s}$), $n_{\mathrm{drop}}, n_{\mathrm{dup}}, n_{\mathrm{cap}}$ count dropped orders, duplicate visits, and capacity-violating routes, $V_{\mathrm{tw}}$ is cumulative time-window lateness in seconds, and $\alpha = 150.0$, $\Lambda_{\mathrm{pen}} = 10^6$, and $\Lambda_{\mathrm{tw}} = 5 \times 10^4$ guarantee that feasibility strictly dominates travel time.
 
-Crucially, to avoid distorting reflection diagnostics on afternoon/evening routes, our evaluator initializes each route's depot departure to the optimal flexible dispatch epoch $a_{0v}^{\star} = \max\bigl(e_0,\, \min(H,\, e_{i_1} - T_{0, i_1})\bigr)$ matching OR-Tools (\texttt{fix\_start\_cumul\_to\_zero=False}) and PyVRP, so waiting-time diagnostics measure true inter-customer waiting rather than pre-dispatch idle time. For every valid candidate, the evaluator extracts structured diagnostics $\boldsymbol{\delta}(h)$: dropped/TW-violation rates, mean return-leg asymmetry $\frac{T_{u,0}-T_{0,u}}{\max(T_{u,0}, T_{0,u})}$, mean traversed-arc asymmetry, waiting time per route, cluster size dispersion, and Nile crossings per route.
+Crucially, to avoid distorting reflection diagnostics on afternoon/evening routes, our evaluator initializes each route's depot departure to the optimal flexible dispatch epoch $a_{0v}^{\star} = \max\bigl(e_0,\, \min(H,\, e_{i_1} - T_{0, i_1})\bigr)$ matching OR-Tools (\texttt{fix\_\allowbreak start\_\allowbreak cumul\_\allowbreak to\_\allowbreak zero=False}) and PyVRP, so waiting-time diagnostics measure true inter-customer waiting rather than pre-dispatch idle time. For every valid candidate, the evaluator extracts structured diagnostics $\boldsymbol{\delta}(h)$: dropped/TW-violation rates, mean return-leg asymmetry $\frac{T_{u,0}-T_{0,u}}{\max(T_{u,0}, T_{0,u})}$, mean traversed-arc asymmetry, waiting time per route, cluster size dispersion, and Nile crossings per route.
 
 If an LLM-generated candidate fails AST or partition validation, the engine performs one targeted repair call supplying the exact error message and accepts the repair if valid. If all API retries fail for a candidate in live mode, the client returns an explicit API-error marker (never a mock template), and the engine assigns $\mathcal{F}(h) = 10^{12}$ without contaminating the population. At each generation boundary, the best and worst valid individuals $(\mathcal{P}_g^{\mathrm{val}}[0], \mathcal{P}_g^{\mathrm{val}}[-1])$ and their diagnostics are passed to Gemini to synthesize a reflection $r_g$ guiding offspring via:
 \begin{itemize}
@@ -271,7 +303,8 @@ $h^{\star} \leftarrow \text{None}$, $\mathcal{F}^{\star} \leftarrow +\infty$\;
     $\mathcal{P}_g^{\mathrm{val}} \leftarrow$ valid candidates in $\mathcal{P}_g$ sorted by ascending $\mathcal{F}(h)$\;
     Update $(h^{\star}, \mathcal{F}^{\star})$ if $\mathcal{F}(\mathcal{P}_g^{\mathrm{val}}[0]) < \mathcal{F}^{\star}$\;
     \If{$g = G - 1$}{\textbf{break}\;}
-    $r_g \leftarrow \text{LLM.Reflect}(\mathcal{P}_g^{\mathrm{val}}[0], \boldsymbol{\delta}(\mathcal{P}_g^{\mathrm{val}}[0]), \mathcal{P}_g^{\mathrm{val}}[-1], \boldsymbol{\delta}(\mathcal{P}_g^{\mathrm{val}}[-1]))$\;
+    $h^{+} \leftarrow \mathcal{P}_g^{\mathrm{val}}[0]$; $h^{-} \leftarrow \mathcal{P}_g^{\mathrm{val}}[-1]$\;
+    $r_g \leftarrow \text{LLM.Reflect}\bigl(h^{+},\, \boldsymbol{\delta}(h^{+}),\, h^{-},\, \boldsymbol{\delta}(h^{-})\bigr)$\;
     $\mathcal{P}_{g+1} \leftarrow \mathcal{P}_g^{\mathrm{val}}[0 : E]$ \tcp*{Elitism}
     \While{$|\mathcal{P}_{g+1}| < P$}{
         Draw $u \sim \mathcal{U}(0, 1)$\;
@@ -279,13 +312,13 @@ $h^{\star} \leftarrow \text{None}$, $\mathcal{F}^{\star} \leftarrow +\infty$\;
             Sample $h_p \sim \mathcal{P}_g^{\mathrm{val}}[0 : \min(4, |\mathcal{P}_g^{\mathrm{val}}|)]$\;
             $h_{\mathrm{child}} \leftarrow \text{LLM.Mutate}(h_p, \boldsymbol{\delta}(h_p), r_g)$\;
         }{
-            $h_a \leftarrow \mathcal{P}_g^{\mathrm{val}}[0]$; sample $h_b \sim \mathcal{P}_g^{\mathrm{val}}[1 : \min(4, |\mathcal{P}_g^{\mathrm{val}}|)]$\;
+            $h_a \leftarrow h^{+}$; sample $h_b \sim \mathcal{P}_g^{\mathrm{val}}[1 : \min(4, |\mathcal{P}_g^{\mathrm{val}}|)]$\;
             $h_{\mathrm{child}} \leftarrow \text{LLM.Crossover}(h_a, h_b, r_g)$\;
         }
         $\mathcal{P}_{g+1} \leftarrow \mathcal{P}_{g+1} \cup \{h_{\mathrm{child}}\}$\;
     }
 }
-Export $h^{\star}$ to \texttt{evolved\_artifacts/best\_cairo\_heuristic.py}\;
+Export $h^{\star}$ to \texttt{evolved\_\allowbreak artifacts/\allowbreak best\_\allowbreak cairo\_\allowbreak heuristic.py}\;
 \Return $h^{\star}$\;
 \end{algorithm}
 
@@ -307,7 +340,7 @@ We evaluate all methods across two complementary benchmark families spanning fiv
 \subsection{Live LLM Provenance, Hardware, and Fair Equal-Compute Protocol}
 Both offline evolutions ran purely live via Google Gemini's OpenAI-compatible API (\texttt{gemini-3.5-flash-lite} primary, temperature $0.7$, $\text{reasoning\_effort}=\text{low}$, $\text{max\_tokens}=12{,}288$, automatic retry/fallback to \texttt{gemini-3.1-flash-lite}, zero mock fallback). Both domains received symmetrically structured OR prompts providing Clarke--Wright savings, detour, temporal reachability, target cardinality ($25$--$42$), and $<10$ fragment absorption guidance. Cairo evolution executed $84$ live calls ($82$ primary, $2$ fallback, $0$ API errors) in $1{,}086.2\text{ s}$; Euclidean evolution executed $81$ live primary calls ($0$ API errors) in $1{,}116.2\text{ s}$ (estimated API cost $<\$0.05$ per 12-generation run). Both artifacts were frozen prior to test benchmarking.
 
-All experiments executed on a dedicated workstation: \textbf{AMD Ryzen 7 6800H} (8 physical cores / 16 logical threads, $3.20\text{ GHz}$), $16\text{ GB}$ RAM, Windows~11, Python~3.14.7, Google OR-Tools~9.15.6755 (\texttt{PATH\_CHEAPEST\_ARC} + \texttt{GUIDED\_LOCAL\_SEARCH}), and PyVRP~0.14.1 (Hybrid Genetic Search~\cite{wouda2024pyvrp, vidal2022hybrid}, \texttt{MaxRuntime}, fixed seed $42$). Both solvers use identical integer precision scaling ($\text{TIME\_SCALE} = 1{,}000$, i.e., $0.001$ granularity) with conservative rounding ($\lceil 1000\tau_{ij} \rceil$, $\lceil 1000 s_i \rceil$, $\lceil 1000 e_i \rceil$, $\lfloor 1000 l_i \rfloor$), mathematically guaranteeing that every integer-feasible route is strictly feasible in exact IEEE-754 floating-point arithmetic ($600/600 = 100.0\%$ feasibility across both suites).
+All experiments executed on a dedicated workstation: \textbf{AMD Ryzen 7 6800H} (8 physical cores / 16 logical threads, $3.20\text{ GHz}$), $16\text{ GB}$ RAM, Windows~11, Python~3.14.7, Google OR-Tools~9.15.6755 (\texttt{PATH\_\allowbreak CHEAPEST\_\allowbreak ARC} + \texttt{GUIDED\_\allowbreak LOCAL\_\allowbreak SEARCH}), and PyVRP~0.14.1 (Hybrid Genetic Search~\cite{wouda2024pyvrp, vidal2022hybrid}, \texttt{MaxRuntime}, fixed seed $42$). Both solvers use identical integer precision scaling ($\text{TIME\_SCALE} = 1{,}000$, i.e., $0.001$ granularity) with conservative rounding ($\lceil 1000\tau_{ij} \rceil$, $\lceil 1000 s_i \rceil$, $\lceil 1000 e_i \rceil$, $\lfloor 1000 l_i \rfloor$), mathematically guaranteeing that every integer-feasible route is strictly feasible in exact IEEE-754 floating-point arithmetic ($600/600 = 100.0\%$ feasibility across both suites).
 
 To ensure strict compute fairness across monolithic and decomposed methods, we define scale-proportional wall-clock budgets $T_{\mathrm{wall}} \in \{2.0, 3.0, 4.5, 6.0, 8.0\}\text{ s}$ for $n \in \{100, 200, 400, 600, 1000\}$. Every decomposed method running on $W = 4$ threads with $B$ clusters receives the exact equal-CPU per-cluster allocation~\eqref{eq:fair_budget}:
 \begin{equation}
@@ -320,8 +353,8 @@ so methods generating more clusters never receive extra compute. Furthermore, we
     \item \textbf{Monolithic PyVRP (EqWall / EqCPU):} Full-instance HGS under $T_{\mathrm{wall}}$ and $4 \cdot T_{\mathrm{wall}}$ (global lower-bound reference).
     \item \textbf{Random / K-Means Spatial / Temporal-Greedy + OR-Tools:} Classical CFRS partitioning baselines on $\mathbf{T}^{\mathrm{sym}}$.
     \item \textbf{Symmetric PAM (Gen-0 Best) + OR-Tools:} Exact 10-iteration K-Medoids (PAM) on $\mathbf{T}^{\mathrm{sym}} = \frac{1}{2}(\mathbf{T}+\mathbf{T}^\top)$ with identical cluster cardinality, balanced splitting, and fragment absorption (which also emerged as the strongest Generation-0 seed on Cairo).
-    \item \textbf{LLM-Evolved (Euclidean) + OR-Tools:} Frozen live Gemini control (\texttt{gem\_lite\_g10\_mut\_1\_59}) evolved on canonical SINTEF instances.
-    \item \textbf{Ours (\texttt{ASWM} + OR-Tools / \texttt{ASWM} + PyVRP):} Frozen live Cairo-evolved \texttt{ASWM} (\texttt{gem\_lite\_g9\_mut\_5\_59}) paired with parallel OR-Tools or PyVRP sub-solvers.
+    \item \textbf{LLM-Evolved (Euclidean) + OR-Tools:} Frozen live Gemini control (\texttt{gem\_\allowbreak lite\_\allowbreak g10\_\allowbreak mut\_\allowbreak 1\_\allowbreak 59}) evolved on canonical SINTEF instances.
+    \item \textbf{Ours (\texttt{ASWM} + OR-Tools / \texttt{ASWM} + PyVRP):} Frozen live Cairo-evolved \texttt{ASWM} (\texttt{gem\_\allowbreak lite\_\allowbreak g9\_\allowbreak mut\_\allowbreak 5\_\allowbreak 59}) paired with parallel OR-Tools or PyVRP sub-solvers.
 \end{itemize}
 Statistical significance follows Dem\v{s}ar~\cite{demsar2006statistical}: omnibus Friedman test ($\chi^2_F$) with Nemenyi Critical Difference ($\mathrm{CD}_{0.05}$), paired two-sided Wilcoxon signed-rank tests~\cite{wilcoxon1945individual} computed on \textbf{scale-normalized relative improvements (\%)} (preventing large-$n$ seconds from dominating ranks), step-down Holm--Bonferroni family-wise adjustment ($p_{\mathrm{Holm}}$), and Bessel-corrected sample standard deviations (\texttt{ddof=1}).
 
@@ -332,7 +365,7 @@ Statistical significance follows Dem\v{s}ar~\cite{demsar2006statistical}: omnibu
 \label{sec:results}
 
 \subsection{Pure Live 12-Generation Evolutionary Convergence}
-Fig.~\ref{fig:convergence} plots the 12-generation live evolutionary trajectory on the multi-scale Greater Cairo--OSRM validation suite ($n \in \{100, 200, 400\}$, $P=8$, $84$ live calls, $0$ API errors). Among the five Generation-0 baselines, \texttt{seed\_symmetric\_pam} set a strong initial mark of $133{,}086.3$ validation fitness ($132{,}804.4\text{ s}$ travel time, $30.00$ vehicles; population mean $157{,}882.9$), well ahead of \texttt{seed\_sweep\_clustering} ($144{,}250.4$) and \texttt{seed\_temporal\_greedy} ($144{,}608.4$). After two generations of structural exploration, live Gemini crossover surpasses Symmetric PAM in Generation~3 ($132{,}671.7$), refines directed savings in Generation~4 ($131{,}770.9$) and Generation~5 ($129{,}833.7$), and converges via structural mutation in Generation~9 to \texttt{ASWM} (\texttt{gem\_lite\_g9\_mut\_5\_59}) at $129{,}407.8$ validation fitness ($129{,}158.8\text{ s}$ travel time, $-2.75\%$ strictly below Symmetric PAM and $-10.46\%$ below Sweep, $29.33$ vehicles, $100\%$ feasibility).
+Fig.~\ref{fig:convergence} plots the 12-generation live evolutionary trajectory on the multi-scale Greater Cairo--OSRM validation suite ($n \in \{100, 200, 400\}$, $P=8$, $84$ live calls, $0$ API errors). Among the five Generation-0 baselines, \texttt{seed\_\allowbreak symmetric\_\allowbreak pam} set a strong initial mark of $133{,}086.3$ validation fitness ($132{,}804.4\text{ s}$ travel time, $30.00$ vehicles; population mean $157{,}882.9$), well ahead of \texttt{seed\_\allowbreak sweep\_\allowbreak clustering} ($144{,}250.4$) and \texttt{seed\_\allowbreak temporal\_\allowbreak greedy} ($144{,}608.4$). After two generations of structural exploration, live Gemini crossover surpasses Symmetric PAM in Generation~3 ($132{,}671.7$), refines directed savings in Generation~4 ($131{,}770.9$) and Generation~5 ($129{,}833.7$), and converges via structural mutation in Generation~9 to \texttt{ASWM} (\texttt{gem\_\allowbreak lite\_\allowbreak g9\_\allowbreak mut\_\allowbreak 5\_\allowbreak 59}) at $129{,}407.8$ validation fitness ($129{,}158.8\text{ s}$ travel time, $-2.75\%$ strictly below Symmetric PAM and $-10.46\%$ below Sweep, $29.33$ vehicles, $100\%$ feasibility).
 
 \begin{figure}[t!]
 \centering
@@ -409,7 +442,7 @@ Fig.~\ref{fig:cairo_map} visualizes the $8$ balanced clusters and $28$ OR-Tools 
 \section{Mathematical Analysis of the Live-Discovered Heuristic (\texttt{ASWM})}
 \label{sec:heuristic_analysis}
 
-A primary strength of LLM-AHD over black-box neural routing policies is complete mathematical inspectability. Here we analyze the exact heuristic synthesized in Generation~9 by pure live \texttt{gemini-3.5-flash-lite} and exported to \texttt{evolved\_artifacts/best\_cairo\_heuristic.py}, which we name \emph{Asymmetric Savings-Wait Medoids} (\texttt{ASWM}, \texttt{gem\_lite\_g9\_mut\_5\_59}).
+A primary strength of LLM-AHD over black-box neural routing policies is complete mathematical inspectability. Here we analyze the exact heuristic synthesized in Generation~9 by pure live \texttt{gemini-3.5-flash-lite} and exported to \texttt{evolved\_\allowbreak artifacts/\allowbreak best\_\allowbreak cairo\_\allowbreak heuristic.py}, which we name \emph{Asymmetric Savings-Wait Medoids} (\texttt{ASWM}, \texttt{gem\_\allowbreak lite\_\allowbreak g9\_\allowbreak mut\_\allowbreak 5\_\allowbreak 59}).
 
 \subsection{Composite Asymmetric Affinity Matrix}
 Given $\mathbf{T} \in \mathbb{R}_{\ge 0}^{N \times N}$ with outbound depot vector $T_{0,\cdot}$ and return vector $T_{\cdot,0}$, \texttt{ASWM} defines three directed pairwise terms for every $(i, j) \in \mathcal{C} \times \mathcal{C}$ ($i \neq j$):
@@ -427,7 +460,10 @@ A_{ij} = T_{ij} + 0.15\,R_{ij}^{\mathrm{dep}} - 0.20\,S_{ij} + 0.05\,\omega_{ij}
 \subsection{Algebraic Simplification and Operations Research Interpretation}
 Expanding $S_{ij} = T_{i0} + T_{0j} - T_{ij}$ in~\eqref{eq:aswm_master} yields:
 \begin{equation}
-A_{ij} = 1.20\,T_{ij} - 0.20\,(T_{i0} + T_{0j}) + 0.15\,|T_{i0} - T_{0j}| + 0.05\,\omega_{ij}.
+\begin{aligned}
+A_{ij} &= 1.20\,T_{ij} - 0.20\,(T_{i0} + T_{0j}) \\
+&\quad + 0.15\,|T_{i0} - T_{0j}| + 0.05\,\omega_{ij}.
+\end{aligned}
 \label{eq:aswm_simplified}
 \end{equation}
 Three domain mechanisms are immediately legible from~\eqref{eq:aswm_simplified}:
@@ -448,7 +484,7 @@ With adaptive target cardinality $\tau_n = \mathrm{clip}\bigl(\lfloor 2.3\sqrt{n
 
 This paper investigated offline LLM-driven evolutionary heuristic design for large-scale asymmetric urban vehicle routing, addressing symmetric Euclidean bias, validation safety, and compute-fairness gaps in prior LLM-AHD literature. We built a hardened, zero-mock-fallback reflective evolutionary pipeline powered by live Google Gemini, evaluated across $50$ held-out benchmarks ($25$ live Greater Cairo--OSRM matrices and $25$ canonical SINTEF Solomon/Gehring--Homberger instances, $600$ fair-budget evaluations with $100.0\%$ exact floating-point feasibility via conservative $\text{TIME\_SCALE}=1000$ rounding).
 
-Our pure live-evolved \texttt{ASWM} heuristic (\texttt{gem\_lite\_g9\_mut\_5\_59}) significantly outperforms equal-wall-clock Monolithic OR-Tools ($+7.31\%$, $p_{\mathrm{Holm}} < 0.001$; $+13.05\%$ at $n=1{,}000$), K-Means Spatial ($+7.25\%$), Temporal-Greedy ($+7.49\%$), and a symmetrically prompted live Gemini control evolved on canonical SINTEF Euclidean benchmarks ($+8.22\%$, $24/0/1$, $-4.2$ vehicles, $p_{\mathrm{Holm}} < 0.001$), while matching strong Symmetric PAM overall ($-0.77\%$, $p_{\mathrm{Holm}} = 0.181$) with smaller fleets on $4$ of $5$ scales. Plugging frozen \texttt{ASWM} into PyVRP (HGS) significantly outperforms equal-CPU Monolithic OR-Tools ($+4.50\%$, $p_{\mathrm{Holm}} = 0.0021$), narrows the decomposition gap to global Monolithic PyVRP to $2.34\%$--$4.55\%$ for $n \ge 400$, and delivers a $12.30\times$ multi-thread speedup on $16$ threads ($2.11\text{ s}$ vs.\ $8.21\text{ s}$ monolithic at $n=1{,}000$). Stress tests on pure unmodulated live OSRM matrices ($9.47\%$ raw road asymmetry) and a $1.5\times$ POI/bridge surge ($25.73\%$ asymmetry) verified $100\%$ feasibility and zero-retraining transferability.
+Our pure live-evolved \texttt{ASWM} heuristic (\texttt{gem\_\allowbreak lite\_\allowbreak g9\_\allowbreak mut\_\allowbreak 5\_\allowbreak 59}) significantly outperforms equal-wall-clock Monolithic OR-Tools ($+7.31\%$, $p_{\mathrm{Holm}} < 0.001$; $+13.05\%$ at $n=1{,}000$), K-Means Spatial ($+7.25\%$), Temporal-Greedy ($+7.49\%$), and a symmetrically prompted live Gemini control evolved on canonical SINTEF Euclidean benchmarks ($+8.22\%$, $24/0/1$, $-4.2$ vehicles, $p_{\mathrm{Holm}} < 0.001$), while matching strong Symmetric PAM overall ($-0.77\%$, $p_{\mathrm{Holm}} = 0.181$) with smaller fleets on $4$ of $5$ scales. Plugging frozen \texttt{ASWM} into PyVRP (HGS) significantly outperforms equal-CPU Monolithic OR-Tools ($+4.50\%$, $p_{\mathrm{Holm}} = 0.0021$), narrows the decomposition gap to global Monolithic PyVRP to $2.34\%$--$4.55\%$ for $n \ge 400$, and delivers a $12.30\times$ multi-thread speedup on $16$ threads ($2.11\text{ s}$ vs.\ $8.21\text{ s}$ monolithic at $n=1{,}000$). Stress tests on pure unmodulated live OSRM matrices ($9.47\%$ raw road asymmetry) and a $1.5\times$ POI/bridge surge ($25.73\%$ asymmetry) verified $100\%$ feasibility and zero-retraining transferability.
 
 \textbf{Limitations and Future Work:} Five honest trade-offs motivate future research. First, like all hard Cluster-First decompositions, \texttt{ASWM} increases fleet size relative to global monolithic solvers ($+6.8$ to $+9.2$ vehicles at $n=1{,}000$); incorporating fleet-size penalties directly into $\mathcal{F}(h)$ or applying lightweight inter-cluster POPMUSIC re-optimization~\cite{taillard2002popmusic} after parallel routing could recover boundary vehicle consolidation. Second, while \texttt{ASWM} outperformed Symmetric PAM on validation ($n \le 400$), its waiting-time proxy mildly overfit to $n \le 400$ and trailed Symmetric PAM slightly at $n=1{,}000$; including $n=600$ in validation or penalizing term complexity during evolution is an immediate improvement. Third, our current formulation evaluates time-dependent congestion statically at expected departure epochs~\eqref{eq:td_matrix} (introducing $7.14\%$ triangle-inequality violations) rather than invoking dynamic piecewise-linear FIFO arrival callbacks inside the routing engine~\cite{ichoua2003vehicle}. Fourth, our evaluation covers one metropolitan road topology (Greater Cairo) and one LLM family (Gemini Flash-Lite) with a single evolutionary run per domain; extending evaluation to multiple cities, multiple LLM backbones, and multi-seed evolutionary variance (plus direct head-to-head benchmarking against EoH and ReEvo implementations) will strengthen external validity. Finally, our AST/subprocess sandbox provides defense-in-depth for benign research synthesis rather than an adversarial multi-tenant security boundary, which in production should be paired with OS-level containerization.
 
